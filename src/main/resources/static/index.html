@@ -20,6 +20,9 @@
                 <span>Signed in as <strong id="currentUsername">...</strong></span>
             </div>
             <div class="brewbuddy-topbar-right">
+                <a href="/mydrinks.html" class="coffee-link text-sm">
+                    My Drinks
+                </a>
                 <a href="/profile.html" class="coffee-link text-sm">
                     My Profile &rarr;
                 </a>
@@ -340,16 +343,22 @@
                 </div>
 
                 <!-- Result Action Buttons -->
-                <div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200">
-                    <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-                        <button type="button" id="generateAnotherBtn" class="coffee-caramel-btn w-full sm:w-auto">
-                            Generate Another Order
-                        </button>
-                        <button type="button" id="resetPreferencesBtn" class="coffee-secondary-btn w-full sm:w-auto">
-                            Reset Preferences
-                        </button>
+                <div class="pt-2 border-t border-stone-200 space-y-2">
+                    <div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-col sm:flex-row flex-wrap gap-3 w-full sm:w-auto">
+                            <button type="button" id="saveDrinkBtn" class="coffee-cta-btn w-full sm:w-auto">
+                                Save to my drinks
+                            </button>
+                            <button type="button" id="generateAnotherBtn" class="coffee-caramel-btn w-full sm:w-auto">
+                                Generate Another Order
+                            </button>
+                            <button type="button" id="resetPreferencesBtn" class="coffee-secondary-btn w-full sm:w-auto">
+                                Reset Preferences
+                            </button>
+                        </div>
+                        <p id="resultDisclaimer" class="text-xs opacity-75 max-w-md"></p>
                     </div>
-                    <p id="resultDisclaimer" class="text-xs opacity-75 max-w-md"></p>
+                    <p id="saveDrinkStatus" class="hidden text-xs font-semibold text-emerald-800" role="status" aria-live="polite"></p>
                 </div>
             </div>
         </section>

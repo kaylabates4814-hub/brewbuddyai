@@ -43,6 +43,8 @@ const resultDisclaimer = document.getElementById('resultDisclaimer');
 const copyOrderBtn = document.getElementById('copyOrderBtn');
 const copyOrderBtnText = document.getElementById('copyOrderBtnText');
 const copyOrderStatus = document.getElementById('copyOrderStatus');
+const saveDrinkBtn = document.getElementById('saveDrinkBtn');
+const saveDrinkStatus = document.getElementById('saveDrinkStatus');
 const generateAnotherBtn = document.getElementById('generateAnotherBtn');
 const resetPreferencesBtn = document.getElementById('resetPreferencesBtn');
 
@@ -57,6 +59,8 @@ const chatHistoryDisplay = document.getElementById('chatHistoryDisplay');
 let conversationHistory = [];
 let previousDrinkNames = [];
 let copyResetTimeout = null;
+let lastRecommendation = null;
+let lastOrderPreferences = null;
 
 function getCheckedRadioValue(name, fallback) {
     const selected = coffeeForm.querySelector(`input[name="${name}"]:checked`);
@@ -144,7 +148,15 @@ function renderRecommendation(data) {
         || 'Calories, caffeine, and prices are approximate estimates and vary by cafe.';
 
     resetCopyButtonState();
+    resetSaveDrinkState();
     recommendationCard.classList.remove('hidden');
+}
+
+function resetSaveDrinkState() {
+    saveDrinkBtn.disabled = false;
+    saveDrinkBtn.textContent = 'Save to my drinks';
+    saveDrinkStatus.textContent = '';
+    saveDrinkStatus.classList.add('hidden');
 }
 
 function appendMessageToChat(role, content) {
@@ -220,6 +232,8 @@ async function requestCoffeeRecommendation(excludePrevious) {
         }
 
         const data = await response.json();
+        lastRecommendation = data;
+        lastOrderPreferences = payload;
         if (data.drinkName && !previousDrinkNames.includes(data.drinkName)) {
             previousDrinkNames.push(data.drinkName);
             if (previousDrinkNames.length > 10) {
@@ -249,8 +263,11 @@ function resetPreferences() {
     coffeeForm.reset();
     previousDrinkNames = [];
     conversationHistory = [];
+    lastRecommendation = null;
+    lastOrderPreferences = null;
     displayError(null);
     resetCopyButtonState();
+    resetSaveDrinkState();
     recommendationCard.classList.add('hidden');
     chatHistoryDisplay.replaceChildren();
     chatContainer.classList.add('hidden');
@@ -305,6 +322,61 @@ generateAnotherBtn.addEventListener('click', async () => {
 formResetBtn.addEventListener('click', resetPreferences);
 resetPreferencesBtn.addEventListener('click', resetPreferences);
 copyOrderBtn.addEventListener('click', copyOrderToClipboard);
+
+async function saveCurrentDrink() {
+    if (!lastRecommendation || !lastRecommendation.drinkName || !lastRecommendation.baristaOrderSentence) {
+        return;
+    }
+
+    saveDrinkBtn.disabled = true;
+    saveDrinkBtn.textContent = 'Saving...';
+    saveDrinkStatus.classList.add('hidden');
+    displayError(null);
+
+    const prefs = lastOrderPreferences || {};
+    const body = {
+        drinkName: lastRecommendation.drinkName,
+        baristaOrderSentence: lastRecommendation.baristaOrderSentence,
+        description: lastRecommendation.description || '',
+        temperature: lastRecommendation.temperature || prefs.temperature || '',
+        coffeeBase: lastRecommendation.coffeeBase || prefs.coffeeBase || '',
+        cupSize: lastRecommendation.cupSize || prefs.cupSize || '',
+        milkChoice: lastRecommendation.milkChoice || prefs.milkPreference || '',
+        sweetnessLevel: prefs.sweetnessLevel || '',
+        flavorPreference: prefs.flavorPreference || '',
+        caffeinePreference: prefs.caffeinePreference || '',
+        budget: prefs.budget || ''
+    };
+
+    try {
+        const csrfHeaders = await getCsrfHeaders();
+        const response = await fetch('/api/drinks', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...csrfHeaders
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(body)
+        });
+
+        if (!response.ok) {
+            const errDetail = await extractErrorMessage(response);
+            throw new Error(errDetail);
+        }
+
+        saveDrinkBtn.textContent = 'Saved to My Drinks';
+        saveDrinkStatus.textContent = 'Saved! View it anytime on the My Drinks page.';
+        saveDrinkStatus.classList.remove('hidden');
+    } catch (err) {
+        console.error('Error saving drink:', err);
+        saveDrinkBtn.disabled = false;
+        saveDrinkBtn.textContent = 'Save to my drinks';
+        displayError(`Could not save drink: ${err.message}`);
+    }
+}
+
+saveDrinkBtn.addEventListener('click', saveCurrentDrink);
 
 chatForm.addEventListener('submit', async (event) => {
     event.preventDefault();

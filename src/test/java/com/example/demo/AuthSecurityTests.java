@@ -34,12 +34,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
@@ -47,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = { AuthController.class, AiController.class, ProfileController.class })
+@WebMvcTest(controllers = { AuthController.class, AiController.class, ProfileController.class, SavedDrinkController.class })
 @Import({ SecurityConfig.class, WebConfig.class, AuthService.class, ProfileService.class, GlobalExceptionHandler.class })
 class AuthSecurityTests {
 
@@ -62,6 +65,9 @@ class AuthSecurityTests {
 
 	@MockitoBean
 	private UserProfileRepository userProfileRepository;
+
+	@MockitoBean
+	private SavedDrinkRepository savedDrinkRepository;
 
 	@MockitoBean
 	private BackendService backendService;
@@ -98,6 +104,18 @@ class AuthSecurityTests {
 				.andExpect(redirectedUrl("/login.html"));
 
 		mockMvc.perform(get("/api/profile"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(get("/mydrinks.html"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(get("/mydrinks"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(get("/api/drinks"))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
 
@@ -326,6 +344,12 @@ class AuthSecurityTests {
 				.andExpect(status().isOk());
 
 		mockMvc.perform(get("/profile").with(user("Barista")))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/mydrinks.html").with(user("Barista")))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/mydrinks").with(user("Barista")))
 				.andExpect(status().isOk());
 
 		mockMvc.perform(get("/api/auth/me").with(user("Barista")))
@@ -573,5 +597,205 @@ class AuthSecurityTests {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"))
 				.andExpect(jsonPath("$.detail").value("email: Please enter a valid email address"));
+	}
+
+	// =========================================================================
+	// Saved Drinks Endpoint & Ownership Security Tests
+	// =========================================================================
+
+	@Test
+	void unauthenticatedSavedDrinkMutationsAreRejected() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(post("/api/drinks")
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "drinkName": "Oat Latte",
+						  "baristaOrderSentence": "One medium iced oat latte please."
+						}
+						"""))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(patch("/api/drinks/drink-1/favorite")
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(delete("/api/drinks/drink-1")
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+	}
+
+	@Test
+	void saveDrinkStoresRecommendationAndPreferencesTiedToAuthenticatedUser() throws Exception {
+		when(savedDrinkRepository.save(any(SavedDrink.class))).thenAnswer(inv -> inv.getArgument(0));
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(post("/api/drinks")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "drinkName": "Spiced Brown Sugar Oat Latte",
+						  "baristaOrderSentence": "May I please have a medium iced oat milk latte with brown sugar syrup?",
+						  "description": "Creamy oat milk with espresso and brown sugar.",
+						  "temperature": "Iced",
+						  "coffeeBase": "Latte",
+						  "cupSize": "Medium",
+						  "milkChoice": "Oat Milk",
+						  "sweetnessLevel": "Lightly Sweetened",
+						  "flavorPreference": "Brown Sugar",
+						  "caffeinePreference": "Regular",
+						  "budget": "$4–$6"
+						}
+						"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").isNotEmpty())
+				.andExpect(jsonPath("$.username").value("Barista"))
+				.andExpect(jsonPath("$.drinkName").value("Spiced Brown Sugar Oat Latte"))
+				.andExpect(jsonPath("$.favorite").value(false))
+				.andExpect(jsonPath("$.createdAt").isNotEmpty());
+
+		ArgumentCaptor<SavedDrink> captor = ArgumentCaptor.forClass(SavedDrink.class);
+		verify(savedDrinkRepository).save(captor.capture());
+
+		SavedDrink saved = captor.getValue();
+		assertThat(saved.getOwnerId()).isEqualTo("barista");
+		assertThat(saved.getUsername()).isEqualTo("Barista");
+		assertThat(saved.getCoffeeBase()).isEqualTo("Latte");
+		assertThat(saved.getMilkChoice()).isEqualTo("Oat Milk");
+		assertThat(saved.isFavorite()).isFalse();
+		assertThat(saved.getCreatedAt()).isNotNull();
+	}
+
+	@Test
+	void saveDrinkRequiresCsrfAndValidatesRequiredFields() throws Exception {
+		mockMvc.perform(post("/api/drinks")
+				.with(user("Barista"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "drinkName": "Oat Latte",
+						  "baristaOrderSentence": "Medium oat latte please."
+						}
+						"""))
+				.andExpect(status().isForbidden());
+
+		Cookie xsrfCookie = fetchXsrfCookie();
+		mockMvc.perform(post("/api/drinks")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "drinkName": "   ",
+						  "baristaOrderSentence": ""
+						}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"));
+	}
+
+	@Test
+	void listMyDrinksReturnsOnlyUsersOwnDrinksNewestFirst() throws Exception {
+		Instant older = Instant.parse("2026-12-08T10:00:00Z");
+		Instant newer = Instant.parse("2026-12-08T12:00:00Z");
+
+		SavedDrink firstSaved = new SavedDrink(
+				"d1", "barista", "Barista", "Morning Americano", "Small hot Americano.",
+				null, "Hot", "Americano", "Small", "No Milk", "Unsweetened",
+				"No Added Flavor", "Regular", "Under $4", false, older);
+		SavedDrink secondSaved = new SavedDrink(
+				"d2", "barista", "Barista", "Afternoon Oat Latte", "Medium iced oat latte.",
+				null, "Iced", "Latte", "Medium", "Oat Milk", "Regular",
+				"Vanilla", "Regular", "$4–$6", true, newer);
+
+		when(savedDrinkRepository.findByOwnerId("barista")).thenReturn(List.of(firstSaved, secondSaved));
+
+		mockMvc.perform(get("/api/drinks").with(user("Barista")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[0].id").value("d2"))
+				.andExpect(jsonPath("$[0].drinkName").value("Afternoon Oat Latte"))
+				.andExpect(jsonPath("$[0].favorite").value(true))
+				.andExpect(jsonPath("$[1].id").value("d1"))
+				.andExpect(jsonPath("$[1].drinkName").value("Morning Americano"));
+
+		verify(savedDrinkRepository).findByOwnerId("barista");
+	}
+
+	@Test
+	void toggleFavoriteUpdatesOwnDrinkAndRejectsOtherUsersDrink() throws Exception {
+		SavedDrink ownDrink = new SavedDrink(
+				"d1", "barista", "Barista", "Oat Latte", "Medium oat latte.",
+				null, "Iced", "Latte", "Medium", "Oat Milk", "Regular",
+				"Vanilla", "Regular", "$4–$6", false, Instant.now());
+		SavedDrink otherUsersDrink = new SavedDrink(
+				"d2", "otheruser", "OtherUser", "Mocha", "Large mocha.",
+				null, "Hot", "Mocha", "Large", "Whole Milk", "Extra Sweet",
+				"Chocolate", "Regular", "$6–$8", false, Instant.now());
+
+		when(savedDrinkRepository.findById("d1")).thenReturn(Optional.of(ownDrink));
+		when(savedDrinkRepository.findById("d2")).thenReturn(Optional.of(otherUsersDrink));
+		when(savedDrinkRepository.save(any(SavedDrink.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(patch("/api/drinks/d1/favorite")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value("d1"))
+				.andExpect(jsonPath("$.favorite").value(true));
+
+		mockMvc.perform(patch("/api/drinks/d2/favorite")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void deleteDrinkRemovesOwnDrinkAndRejectsOtherUsersDrink() throws Exception {
+		SavedDrink ownDrink = new SavedDrink(
+				"d1", "barista", "Barista", "Oat Latte", "Medium oat latte.",
+				null, "Iced", "Latte", "Medium", "Oat Milk", "Regular",
+				"Vanilla", "Regular", "$4–$6", false, Instant.now());
+		SavedDrink otherUsersDrink = new SavedDrink(
+				"d2", "otheruser", "OtherUser", "Mocha", "Large mocha.",
+				null, "Hot", "Mocha", "Large", "Whole Milk", "Extra Sweet",
+				"Chocolate", "Regular", "$6–$8", false, Instant.now());
+
+		when(savedDrinkRepository.findById("d1")).thenReturn(Optional.of(ownDrink));
+		when(savedDrinkRepository.findById("d2")).thenReturn(Optional.of(otherUsersDrink));
+
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(delete("/api/drinks/d1")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isNoContent());
+
+		verify(savedDrinkRepository).deleteById("d1");
+
+		mockMvc.perform(delete("/api/drinks/d2")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isNotFound());
+
+		verify(savedDrinkRepository, never()).deleteById("d2");
 	}
 }

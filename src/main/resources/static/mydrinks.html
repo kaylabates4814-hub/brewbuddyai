@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrewBuddy AI – My Saved Drinks</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="coffee-page-body p-4 sm:p-6 md:p-8 flex items-start justify-center">
+    <main class="coffee-main-shell p-5 sm:p-8 w-full max-w-4xl">
+        <div class="brewbuddy-topbar">
+            <div class="brewbuddy-topbar-left">
+                <span class="brewbuddy-brand-pill">☕ BrewBuddy AI</span>
+                <span>Signed in as <strong id="currentUsername">...</strong></span>
+            </div>
+            <div class="brewbuddy-topbar-right">
+                <a href="/" class="coffee-link text-sm">&larr; Coffee Assistant</a>
+                <a href="/profile.html" class="coffee-link text-sm">My Profile</a>
+                <form id="logoutForm" action="/logout" method="POST" style="margin: 0;">
+                    <button type="submit" id="logoutBtn" class="brewbuddy-logout-btn">Logout</button>
+                </form>
+            </div>
+        </div>
+
+        <header class="coffee-hero">
+            <div class="coffee-hero-badge">
+                <span aria-hidden="true">☕</span>
+                <span>Saved Collection</span>
+            </div>
+            <h1 class="coffee-hero-title text-2xl sm:text-3xl font-bold">
+                My Saved Drinks
+            </h1>
+            <p class="coffee-hero-subtitle text-sm sm:text-base">
+                Your personalized coffee recommendations, newest first. Favorite your go-to orders or remove ones you no longer need.
+            </p>
+        </header>
+
+        <div id="drinksAlert" class="alert alert-hidden" role="alert" aria-live="polite"></div>
+
+        <div id="loadingState" class="coffee-loading-card mb-6" role="status" aria-live="polite">
+            <p class="font-semibold text-base">Loading your saved drinks...</p>
+        </div>
+
+        <section id="emptyState" class="hidden coffee-form-card text-center py-10 px-6">
+            <div class="text-3xl mb-3" aria-hidden="true">☕</div>
+            <h2 class="text-lg font-bold mb-1">No saved drinks yet</h2>
+            <p class="text-sm opacity-80 mb-5">
+                Generate a personalized coffee recommendation and click <strong>Save to my drinks</strong> to build your collection.
+            </p>
+            <a href="/" class="coffee-cta-btn inline-flex items-center justify-center no-underline">
+                Discover a Coffee Order &rarr;
+            </a>
+        </section>
+
+        <section id="drinksList" class="space-y-4" aria-label="Saved coffee drinks"></section>
+    </main>
+
+    <script type="module">
+        import {
+            attachCsrfToForm,
+            extractProblemDetailMessage,
+            getCsrfHeaders,
+            loadCurrentUser
+        } from '/js/auth.js';
+
+        attachCsrfToForm(document.getElementById('logoutForm'));
+        loadCurrentUser('currentUsername');
+
+        const drinksAlert = document.getElementById('drinksAlert');
+        const loadingState = document.getElementById('loadingState');
+        const emptyState = document.getElementById('emptyState');
+        const drinksList = document.getElementById('drinksList');
+
+        let savedDrinks = [];
+
+        function showAlert(message, type) {
+            drinksAlert.textContent = message;
+            drinksAlert.className = `alert ${type === 'error' ? 'alert-error' : 'alert-success'}`;
+        }
+
+        function clearAlert() {
+            drinksAlert.textContent = '';
+            drinksAlert.className = 'alert alert-hidden';
+        }
+
+        function formatTimestamp(isoString) {
+            if (!isoString) {
+                return '';
+            }
+            const date = new Date(isoString);
+            if (Number.isNaN(date.getTime())) {
+                return '';
+            }
+            return date.toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+        }
+
+        function createPreferenceTag(label) {
+            const span = document.createElement('span');
+            span.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-900 border border-amber-200';
+            span.textContent = label;
+            return span;
+        }
+
+        function renderDrinks() {
+            drinksList.replaceChildren();
+
+            if (!savedDrinks.length) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            for (const drink of savedDrinks) {
+                const card = document.createElement('article');
+                card.className = 'coffee-form-card space-y-3';
+                card.dataset.drinkId = drink.id;
+
+                const header = document.createElement('div');
+                header.className = 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3';
+
+                const titleBlock = document.createElement('div');
+                const title = document.createElement('h2');
+                title.className = 'text-xl font-bold';
+                title.textContent = drink.drinkName || 'Saved Coffee';
+
+                const timestamp = document.createElement('p');
+                timestamp.className = 'text-xs opacity-70 mt-0.5';
+                const formatted = formatTimestamp(drink.createdAt);
+                timestamp.textContent = formatted ? `Saved ${formatted}` : '';
+
+                titleBlock.append(title);
+                if (formatted) {
+                    titleBlock.append(timestamp);
+                }
+
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center gap-2 shrink-0';
+
+                const favBtn = document.createElement('button');
+                favBtn.type = 'button';
+                favBtn.className = drink.favorite
+                    ? 'coffee-caramel-btn text-xs py-1.5 px-3'
+                    : 'coffee-secondary-btn text-xs py-1.5 px-3';
+                favBtn.textContent = drink.favorite ? '★ Favorited' : '☆ Favorite';
+                favBtn.setAttribute('aria-pressed', String(Boolean(drink.favorite)));
+                favBtn.addEventListener('click', () => handleToggleFavorite(drink.id, favBtn));
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.className = 'coffee-secondary-btn text-xs py-1.5 px-3';
+                deleteBtn.textContent = 'Delete';
+                deleteBtn.addEventListener('click', () => handleDeleteDrink(drink.id, deleteBtn));
+
+                actions.append(favBtn, deleteBtn);
+                header.append(titleBlock, actions);
+                card.append(header);
+
+                if (drink.description) {
+                    const desc = document.createElement('p');
+                    desc.className = 'text-sm opacity-90 leading-relaxed';
+                    desc.textContent = drink.description;
+                    card.append(desc);
+                }
+
+                const prefValues = [
+                    drink.cupSize,
+                    drink.temperature,
+                    drink.coffeeBase,
+                    drink.milkChoice,
+                    drink.sweetnessLevel,
+                    drink.flavorPreference,
+                    drink.caffeinePreference,
+                    drink.budget
+                ].filter((v) => typeof v === 'string' && v.trim().length > 0);
+
+                if (prefValues.length > 0) {
+                    const tagsRow = document.createElement('div');
+                    tagsRow.className = 'flex flex-wrap gap-1.5';
+                    for (const val of prefValues) {
+                        tagsRow.append(createPreferenceTag(val));
+                    }
+                    card.append(tagsRow);
+                }
+
+                const orderBox = document.createElement('div');
+                orderBox.className = 'bg-white/80 rounded-lg p-3 border border-amber-200/80';
+
+                const orderLabel = document.createElement('div');
+                orderLabel.className = 'text-xs font-semibold uppercase tracking-wide opacity-70 mb-1';
+                orderLabel.textContent = 'Barista Order';
+
+                const orderText = document.createElement('p');
+                orderText.className = 'text-sm font-medium leading-relaxed';
+                orderText.textContent = drink.baristaOrderSentence || '';
+
+                orderBox.append(orderLabel, orderText);
+                card.append(orderBox);
+
+                drinksList.append(card);
+            }
+        }
+
+        async function loadDrinks() {
+            clearAlert();
+            loadingState.classList.remove('hidden');
+            emptyState.classList.add('hidden');
+
+            try {
+                const response = await fetch('/api/drinks', { credentials: 'same-origin' });
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(response, 'Failed to load your saved drinks.');
+                    showAlert(msg, 'error');
+                    return;
+                }
+                const data = await response.json();
+                savedDrinks = Array.isArray(data) ? data : [];
+                renderDrinks();
+            } catch (err) {
+                console.error('Error loading saved drinks:', err);
+                showAlert('Network error loading your saved drinks. Please refresh and try again.', 'error');
+            } finally {
+                loadingState.classList.add('hidden');
+            }
+        }
+
+        async function handleToggleFavorite(drinkId, buttonEl) {
+            clearAlert();
+            buttonEl.disabled = true;
+
+            try {
+                const csrfHeaders = await getCsrfHeaders();
+                const response = await fetch(`/api/drinks/${encodeURIComponent(drinkId)}/favorite`, {
+                    method: 'PATCH',
+                    headers: {
+                        ...csrfHeaders
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(response, 'Failed to update favorite status.');
+                    showAlert(msg, 'error');
+                    return;
+                }
+
+                const updated = await response.json();
+                savedDrinks = savedDrinks.map((d) => (d.id === drinkId ? updated : d));
+                renderDrinks();
+            } catch (err) {
+                console.error('Error toggling favorite:', err);
+                showAlert('Network error updating favorite status. Please try again.', 'error');
+            } finally {
+                buttonEl.disabled = false;
+            }
+        }
+
+        async function handleDeleteDrink(drinkId, buttonEl) {
+            clearAlert();
+            buttonEl.disabled = true;
+            buttonEl.textContent = 'Deleting...';
+
+            try {
+                const csrfHeaders = await getCsrfHeaders();
+                const response = await fetch(`/api/drinks/${encodeURIComponent(drinkId)}`, {
+                    method: 'DELETE',
+                    headers: {
+                        ...csrfHeaders
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(response, 'Failed to delete saved drink.');
+                    showAlert(msg, 'error');
+                    buttonEl.disabled = false;
+                    buttonEl.textContent = 'Delete';
+                    return;
+                }
+
+                savedDrinks = savedDrinks.filter((d) => d.id !== drinkId);
+                renderDrinks();
+                showAlert('Drink removed from your saved collection.', 'success');
+            } catch (err) {
+                console.error('Error deleting drink:', err);
+                showAlert('Network error deleting drink. Please try again.', 'error');
+                buttonEl.disabled = false;
+                buttonEl.textContent = 'Delete';
+            }
+        }
+
+        loadDrinks();
+    </script>
+</body>
+</html>
