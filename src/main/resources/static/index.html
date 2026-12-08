@@ -3,16 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Personal Travel Agent</title>
+    <title>BrewBuddy AI – Your Personal Coffee Assistant</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts - Inter -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Application Styles -->
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body class="min-h-screen bg-gradient-to-br from-blue-100 to-purple-100 p-4 flex items-center justify-center">
-    <main class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-4xl border border-gray-200">
+<body class="coffee-page-body p-4 sm:p-6 md:p-8 flex items-start justify-center">
+    <main class="coffee-main-shell p-5 sm:p-8 w-full max-w-4xl">
+        <!-- Preserved Authenticated Navigation Bar -->
         <div class="brewbuddy-topbar">
             <div class="brewbuddy-topbar-left">
                 <span class="brewbuddy-brand-pill">☕ BrewBuddy AI</span>
@@ -27,133 +28,361 @@
                 </form>
             </div>
         </div>
-        <h1 class="text-4xl font-bold text-center text-gray-800 mb-8">
-            Your Personal Travel Agent <span aria-hidden="true">✈️</span>
-        </h1>
 
-        <form id="travelForm" action="/ai/plan" method="POST" novalidate>
-            <fieldset class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                <legend class="sr-only">Travel Preferences</legend>
+        <!-- Coffee Assistant Hero Header -->
+        <header class="coffee-hero">
+            <div class="coffee-hero-badge">
+                <span aria-hidden="true">☕</span>
+                <span>AI-Powered Personalized Barista</span>
+            </div>
+            <h1 class="coffee-hero-title text-3xl sm:text-4xl font-bold">
+                BrewBuddy AI – Your Personal Coffee Assistant
+            </h1>
+            <p class="coffee-hero-subtitle text-base sm:text-lg">
+                Discover your perfect coffee, personalized to your taste.
+            </p>
+        </header>
 
-                <!-- Input for Destination -->
-                <div class="relative">
-                    <label for="destination" class="block text-gray-700 text-sm font-semibold mb-2">
-                        Preferred Destination
-                    </label>
-                    <input
-                        type="text"
-                        id="destination"
-                        name="destination"
-                        maxlength="200"
-                        placeholder="e.g., Paris, Japan, Beach vacation (optional)"
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-                    />
+        <!-- Coffee Customization Form -->
+        <form id="coffeeForm" action="/ai/coffee" method="POST" class="coffee-form-card mb-6" novalidate>
+            <fieldset class="space-y-6">
+                <legend class="sr-only">Coffee Customization Preferences</legend>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Drink Temperature -->
+                    <div>
+                        <span class="coffee-field-label" id="temperatureLabel">Drink Temperature</span>
+                        <div class="pill-group" role="radiogroup" aria-labelledby="temperatureLabel">
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="temperature" id="tempHot" value="Hot" checked>
+                                <label class="pill-label" for="tempHot">Hot</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="temperature" id="tempIced" value="Iced">
+                                <label class="pill-label" for="tempIced">Iced</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="temperature" id="tempBlended" value="Blended">
+                                <label class="pill-label" for="tempBlended">Blended</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="temperature" id="tempSurprise" value="Surprise Me">
+                                <label class="pill-label" for="tempSurprise">Surprise Me</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cup Size -->
+                    <div>
+                        <span class="coffee-field-label" id="cupSizeLabel">Cup Size</span>
+                        <div class="pill-group" role="radiogroup" aria-labelledby="cupSizeLabel">
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="cupSize" id="sizeSmall" value="Small">
+                                <label class="pill-label" for="sizeSmall">Small</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="cupSize" id="sizeMedium" value="Medium" checked>
+                                <label class="pill-label" for="sizeMedium">Medium</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="cupSize" id="sizeLarge" value="Large">
+                                <label class="pill-label" for="sizeLarge">Large</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Coffee Base -->
+                    <div>
+                        <label for="coffeeBase" class="coffee-field-label">Coffee Base</label>
+                        <select id="coffeeBase" name="coffeeBase" class="coffee-select">
+                            <option value="Latte" selected>Latte</option>
+                            <option value="Cappuccino">Cappuccino</option>
+                            <option value="Americano">Americano</option>
+                            <option value="Cold Brew">Cold Brew</option>
+                            <option value="Mocha">Mocha</option>
+                            <option value="Espresso">Espresso</option>
+                            <option value="Let AI Decide">Let AI Decide</option>
+                        </select>
+                    </div>
+
+                    <!-- Milk Preference -->
+                    <div>
+                        <label for="milkPreference" class="coffee-field-label">Milk Preference</label>
+                        <select id="milkPreference" name="milkPreference" class="coffee-select">
+                            <option value="Whole Milk" selected>Whole Milk</option>
+                            <option value="2% Milk">2% Milk</option>
+                            <option value="Skim Milk">Skim Milk</option>
+                            <option value="Oat Milk">Oat Milk</option>
+                            <option value="Almond Milk">Almond Milk</option>
+                            <option value="Soy Milk">Soy Milk</option>
+                            <option value="No Milk">No Milk</option>
+                        </select>
+                    </div>
+
+                    <!-- Flavor Preference -->
+                    <div>
+                        <label for="flavorPreference" class="coffee-field-label">Flavor Preference</label>
+                        <select id="flavorPreference" name="flavorPreference" class="coffee-select">
+                            <option value="No Added Flavor" selected>No Added Flavor</option>
+                            <option value="Vanilla">Vanilla</option>
+                            <option value="Caramel">Caramel</option>
+                            <option value="Hazelnut">Hazelnut</option>
+                            <option value="Chocolate">Chocolate</option>
+                            <option value="Cinnamon">Cinnamon</option>
+                            <option value="Brown Sugar">Brown Sugar</option>
+                        </select>
+                    </div>
+
+                    <!-- Sweetness Level -->
+                    <div>
+                        <span class="coffee-field-label" id="sweetnessLabel">Sweetness Level</span>
+                        <div class="pill-group" role="radiogroup" aria-labelledby="sweetnessLabel">
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="sweetnessLevel" id="sweetUnsweetened" value="Unsweetened">
+                                <label class="pill-label" for="sweetUnsweetened">Unsweetened</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="sweetnessLevel" id="sweetLight" value="Lightly Sweetened">
+                                <label class="pill-label" for="sweetLight">Lightly Sweetened</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="sweetnessLevel" id="sweetRegular" value="Regular" checked>
+                                <label class="pill-label" for="sweetRegular">Regular</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="sweetnessLevel" id="sweetExtra" value="Extra Sweet">
+                                <label class="pill-label" for="sweetExtra">Extra Sweet</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Caffeine Preference -->
+                    <div>
+                        <span class="coffee-field-label" id="caffeineLabel">Caffeine Preference</span>
+                        <div class="pill-group" role="radiogroup" aria-labelledby="caffeineLabel">
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="caffeinePreference" id="caffDecaf" value="Decaf">
+                                <label class="pill-label" for="caffDecaf">Decaf</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="caffeinePreference" id="caffLow" value="Low">
+                                <label class="pill-label" for="caffLow">Low</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="caffeinePreference" id="caffRegular" value="Regular" checked>
+                                <label class="pill-label" for="caffRegular">Regular</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="caffeinePreference" id="caffExtra" value="Extra Caffeine">
+                                <label class="pill-label" for="caffExtra">Extra Caffeine</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Budget -->
+                    <div>
+                        <span class="coffee-field-label" id="budgetLabel">Budget</span>
+                        <div class="pill-group" role="radiogroup" aria-labelledby="budgetLabel">
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="budget" id="budgetUnder4" value="Under $4">
+                                <label class="pill-label" for="budgetUnder4">Under $4</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="budget" id="budget4to6" value="$4–$6" checked>
+                                <label class="pill-label" for="budget4to6">$4–$6</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="budget" id="budget6to8" value="$6–$8">
+                                <label class="pill-label" for="budget6to8">$6–$8</label>
+                            </div>
+                            <div class="pill-option">
+                                <input class="pill-input" type="radio" name="budget" id="budgetNone" value="No Preference">
+                                <label class="pill-label" for="budgetNone">No Preference</label>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <!-- Input for Dates/Duration -->
-                <div class="relative">
-                    <label for="dates" class="block text-gray-700 text-sm font-semibold mb-2">
-                        Travel Dates / Duration
+                <!-- Additional Preferences -->
+                <div>
+                    <label for="additionalPreferences" class="coffee-field-label">
+                        Additional Preferences <span class="font-normal text-xs opacity-75">(Optional)</span>
                     </label>
-                    <input
-                        type="text"
-                        id="dates"
-                        name="dates"
-                        maxlength="200"
-                        placeholder="e.g., 2 weeks in August, long weekend (optional)"
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-                    />
-                </div>
-
-                <!-- Input for Interests -->
-                <div class="relative">
-                    <label for="interests" class="block text-gray-700 text-sm font-semibold mb-2">
-                        Interests
-                    </label>
-                    <input
-                        type="text"
-                        id="interests"
-                        name="interests"
+                    <textarea
+                        id="additionalPreferences"
+                        name="additionalPreferences"
+                        rows="2"
                         maxlength="500"
-                        placeholder="e.g., hiking, history, food, relaxation"
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-                    />
-                </div>
-
-                <!-- Input for Budget -->
-                <div class="relative">
-                    <label for="budget" class="block text-gray-700 text-sm font-semibold mb-2">
-                        Budget
-                    </label>
-                    <input
-                        type="text"
-                        id="budget"
-                        name="budget"
-                        maxlength="200"
-                        placeholder="e.g., budget-friendly, moderate, luxury"
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-200"
-                    />
+                        placeholder="Describe dietary restrictions, favorite flavor notes, ice level, or special requests (e.g., lactose-free, nut allergy, extra foam)..."
+                        class="coffee-input resize-y"
+                    ></textarea>
+                    <p class="coffee-hint">Up to 500 characters. Leave blank if you have no extra notes.</p>
                 </div>
             </fieldset>
 
-            <!-- Generate Suggestions Button -->
-            <div class="text-center mb-8">
+            <!-- Primary Form Buttons -->
+            <div class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
                     type="submit"
                     id="generateBtn"
-                    class="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-full text-white font-semibold text-lg transition duration-300 ease-in-out bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 shadow-lg hover:shadow-xl transform hover:scale-105"
+                    class="coffee-cta-btn w-full sm:w-auto"
                 >
                     <svg id="generateBtnSpinner" class="hidden animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    <span id="generateBtnText">Get Travel Suggestions</span>
+                    <span id="generateBtnText">Generate My Coffee Order</span>
+                </button>
+
+                <button
+                    type="button"
+                    id="formResetBtn"
+                    class="coffee-secondary-btn w-full sm:w-auto"
+                >
+                    Reset Preferences
                 </button>
             </div>
         </form>
 
-        <!-- Display Area for Error -->
-        <div id="errorDisplay" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative mb-6" role="alert" aria-live="assertive">
-            <strong class="font-bold">Error:</strong>
-            <span id="errorMessage" class="block sm:inline ml-2"></span>
+        <!-- Friendly Error Banner -->
+        <div id="errorDisplay" class="hidden alert alert-error mb-6" role="alert" aria-live="assertive">
+            <strong class="font-bold">Oops!</strong>
+            <span id="errorMessage" class="ml-1"></span>
         </div>
 
-        <!-- Display Area for Suggestions -->
-        <section id="suggestionsDisplay" class="hidden mt-8 bg-blue-50 p-6 rounded-xl border border-blue-200 shadow-inner" aria-live="polite">
-            <h2 class="text-2xl font-bold text-gray-700 mb-4">Your Personalized Travel Plan:</h2>
-            <div id="suggestionsContent" class="markdown-body max-w-none text-gray-800 leading-relaxed"></div>
+        <!-- Loading Indicator Card -->
+        <div id="loadingIndicator" class="hidden coffee-loading-card mb-6" role="status" aria-live="polite">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-white border border-amber-200 mb-3 shadow-sm">
+                <svg class="animate-spin h-6 w-6 text-amber-800" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+            <p class="font-semibold text-base">Brewing your personalized coffee order...</p>
+            <p class="text-sm opacity-75 mt-1">BrewBuddy AI is balancing flavors, roast intensity, and your preferences.</p>
+        </div>
+
+        <!-- Coffee Recommendation Results Card -->
+        <section id="recommendationCard" class="hidden coffee-results-card mb-6" aria-live="polite">
+            <!-- Prominent Drink Header -->
+            <div class="coffee-results-header">
+                <p class="text-xs uppercase tracking-wider font-semibold opacity-80 mb-1">Your Personalized Coffee Recommendation</p>
+                <h2 id="resultDrinkName" class="text-2xl sm:text-3xl font-bold mb-2"></h2>
+                <p id="resultDescription" class="text-sm sm:text-base opacity-95 leading-relaxed mb-4"></p>
+                <div class="flex flex-wrap gap-2">
+                    <span id="resultBadgeSize" class="coffee-tag"></span>
+                    <span id="resultBadgeTemp" class="coffee-tag"></span>
+                    <span id="resultBadgeBase" class="coffee-tag"></span>
+                    <span id="resultBadgeMilk" class="coffee-tag"></span>
+                </div>
+            </div>
+
+            <div class="p-5 sm:p-7 space-y-6">
+                <!-- Separate Estimate Displays: Calories, Caffeine, Price -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Calories</div>
+                        <div id="resultCalories" class="coffee-metric-value"></div>
+                    </div>
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Caffeine</div>
+                        <div id="resultCaffeine" class="coffee-metric-value"></div>
+                    </div>
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Price Range</div>
+                        <div id="resultPrice" class="coffee-metric-value"></div>
+                    </div>
+                </div>
+
+                <!-- Ingredients & Customizations Breakdown -->
+                <div class="coffee-detail-card">
+                    <h3 class="text-base font-bold mb-3">Ingredients &amp; Customizations Breakdown</h3>
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                        <div>
+                            <dt class="font-semibold opacity-75">Cup Size &amp; Temperature</dt>
+                            <dd id="resultSizeAndTemp" class="mt-0.5 font-medium"></dd>
+                        </div>
+                        <div>
+                            <dt class="font-semibold opacity-75">Coffee Base &amp; Milk Choice</dt>
+                            <dd id="resultBaseAndMilk" class="mt-0.5 font-medium"></dd>
+                        </div>
+                        <div>
+                            <dt class="font-semibold opacity-75">Espresso Shots</dt>
+                            <dd id="resultEspressoShots" class="mt-0.5 font-medium"></dd>
+                        </div>
+                        <div>
+                            <dt class="font-semibold opacity-75">Syrup Pumps &amp; Sweetness</dt>
+                            <dd id="resultSyrupPumps" class="mt-0.5 font-medium"></dd>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <dt class="font-semibold opacity-75">Toppings &amp; Finish</dt>
+                            <dd id="resultToppings" class="mt-0.5 font-medium"></dd>
+                        </div>
+                    </dl>
+                </div>
+
+                <!-- Why It Matches -->
+                <div class="coffee-detail-card">
+                    <h3 class="text-base font-bold mb-1.5">Why It Matches Your Preferences</h3>
+                    <p id="resultMatchExplanation" class="text-sm leading-relaxed"></p>
+                </div>
+
+                <!-- Ready-to-Use Barista Ordering Sentence -->
+                <div class="coffee-barista-box">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
+                        <h3 class="text-base font-bold">Ready-to-Use Barista Order</h3>
+                        <button type="button" id="copyOrderBtn" class="coffee-caramel-btn">
+                            <span id="copyOrderBtnText">Copy My Order</span>
+                        </button>
+                    </div>
+                    <p id="resultBaristaOrder" class="text-base font-medium leading-relaxed bg-white/80 rounded-lg p-3.5 border border-amber-200/80"></p>
+                    <p id="copyOrderStatus" class="hidden text-xs font-semibold text-emerald-800 mt-2" role="status" aria-live="polite"></p>
+                </div>
+
+                <!-- Result Action Buttons -->
+                <div class="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-200">
+                    <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                        <button type="button" id="generateAnotherBtn" class="coffee-caramel-btn w-full sm:w-auto">
+                            Generate Another Order
+                        </button>
+                        <button type="button" id="resetPreferencesBtn" class="coffee-secondary-btn w-full sm:w-auto">
+                            Reset Preferences
+                        </button>
+                    </div>
+                    <p id="resultDisclaimer" class="text-xs opacity-75 max-w-md"></p>
+                </div>
+            </div>
         </section>
 
-        <!-- Chat Interface (Initially hidden) -->
-        <section id="chatContainer" class="hidden mt-8 p-6 bg-gray-50 rounded-xl border border-gray-200 shadow-inner">
-            <h2 class="text-2xl font-bold text-gray-700 mb-4">Chat with your Travel Agent:</h2>
-            <div id="chatHistoryDisplay" class="mb-4 max-h-96 overflow-y-auto space-y-2" role="log" aria-live="polite" aria-label="Conversation history">
+        <!-- Follow-Up Coffee Assistant Chat (Initially hidden) -->
+        <section id="chatContainer" class="hidden coffee-chat-card">
+            <h2 class="text-lg font-bold mb-1">Ask BrewBuddy AI About Your Drink</h2>
+            <p class="text-xs opacity-75 mb-4">Want to swap milk, adjust sweetness, or ask for brewing tips?</p>
+            <div id="chatHistoryDisplay" class="mb-4 max-h-80 overflow-y-auto space-y-2" role="log" aria-live="polite" aria-label="Coffee assistant conversation history">
                 <!-- Chat messages will appear here -->
             </div>
-            <form id="chatForm" action="/ai/chat" method="POST" class="flex gap-2">
-                <label for="chatInput" class="sr-only">Ask a follow-up question</label>
+            <form id="chatForm" action="/ai/chat" method="POST" class="flex flex-col sm:flex-row gap-2">
+                <label for="chatInput" class="sr-only">Ask a follow-up question about your coffee order</label>
                 <input
                     type="text"
                     id="chatInput"
                     name="chatInput"
                     maxlength="2000"
-                    placeholder="Ask a follow-up question..."
+                    placeholder="Ask a follow-up question (e.g., Can I make this lower calorie?)..."
                     enterkeyhint="send"
-                    class="flex-grow px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-200"
+                    class="coffee-input flex-grow"
                 />
                 <button
                     type="submit"
                     id="sendChatBtn"
                     aria-label="Send follow-up question"
-                    class="px-4 py-2 rounded-lg text-white font-semibold bg-blue-500 hover:bg-blue-600 transition duration-200 flex items-center justify-center"
+                    class="coffee-caramel-btn whitespace-nowrap"
                 >
-                    <svg id="sendChatSpinner" class="hidden animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg id="sendChatSpinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                     </svg>
-                    <svg id="sendChatIcon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 12h14" />
-                    </svg>
+                    <span id="sendChatLabel">Ask Barista</span>
                 </button>
             </form>
         </section>

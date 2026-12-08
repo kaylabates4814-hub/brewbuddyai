@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import com.example.demo.config.SecurityConfig;
 import com.example.demo.config.WebConfig;
-import com.example.demo.dto.AiResponse;
+import com.example.demo.dto.CoffeeRecommendationResponse;
 import com.example.demo.dto.RegisterRequest;
 import com.example.demo.exception.DuplicateUsernameException;
 import com.example.demo.exception.GlobalExceptionHandler;
@@ -101,12 +101,21 @@ class AuthSecurityTests {
 	void unauthenticatedBackendPostIsRejected() throws Exception {
 		Cookie xsrfCookie = fetchXsrfCookie();
 
-		mockMvc.perform(post("/ai/plan")
+		mockMvc.perform(post("/ai/coffee")
 				.cookie(xsrfCookie)
 				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{ "destination": "Paris" }
+						{
+						  "temperature": "Iced",
+						  "coffeeBase": "Latte",
+						  "cupSize": "Medium",
+						  "milkPreference": "Oat Milk",
+						  "sweetnessLevel": "Regular",
+						  "flavorPreference": "Vanilla",
+						  "caffeinePreference": "Regular",
+						  "budget": "$4–$6"
+						}
 						"""))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
@@ -274,8 +283,25 @@ class AuthSecurityTests {
 	@Test
 	void authenticatedUserCanAccessProtectedPagesAndEndpoints() throws Exception {
 		when(backendService.getAllUsers()).thenReturn(List.of(new User("Jane", "Doe")));
-		when(backendService.generateTravelPlan(any()))
-				.thenReturn(new AiResponse("prompt", "markdown", "<p>markdown</p>"));
+		when(backendService.generateCoffeeRecommendation(any()))
+				.thenReturn(new CoffeeRecommendationResponse(
+						"Velvet Vanilla Oat Latte",
+						"Smooth iced oat milk latte with light vanilla.",
+						"Medium",
+						"Iced",
+						"Latte",
+						"Oat Milk",
+						"2 shots",
+						"2 pumps vanilla",
+						"Cinnamon dust",
+						"~150 mg (estimated)",
+						"~180 kcal (estimated)",
+						"~$4.75–$5.75 (estimated)",
+						"Matches your iced oat milk latte preference within budget.",
+						"Hi! Could I please get a medium iced oat milk latte with two pumps of vanilla and a dusting of cinnamon?",
+						"Calories, caffeine, and prices are approximate estimates.",
+						"Preferences",
+						"### Velvet Vanilla Oat Latte"));
 
 		Cookie xsrfCookie = fetchXsrfCookie();
 
@@ -293,16 +319,25 @@ class AuthSecurityTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].firstName").value("Jane"));
 
-		mockMvc.perform(post("/ai/plan")
+		mockMvc.perform(post("/ai/coffee")
 				.with(user("Barista"))
 				.cookie(xsrfCookie)
 				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{ "destination": "Seattle" }
+						{
+						  "temperature": "Iced",
+						  "coffeeBase": "Latte",
+						  "cupSize": "Medium",
+						  "milkPreference": "Oat Milk",
+						  "sweetnessLevel": "Regular",
+						  "flavorPreference": "Vanilla",
+						  "caffeinePreference": "Regular",
+						  "budget": "$4–$6"
+						}
 						"""))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.markdown").value("markdown"));
+				.andExpect(jsonPath("$.drinkName").value("Velvet Vanilla Oat Latte"));
 	}
 
 	@Test

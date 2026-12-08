@@ -13,8 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.example.demo.dto.AiResponse;
 import com.example.demo.dto.ChatRequest;
+import com.example.demo.dto.CoffeeOrderRequest;
+import com.example.demo.dto.CoffeeRecommendationResponse;
 import com.example.demo.dto.CreateUserRequest;
-import com.example.demo.dto.TravelPlanRequest;
 
 import jakarta.validation.Valid;
 
@@ -31,12 +32,14 @@ public class AiController {
 	}
 
 	/**
-	 * Generates an initial personalized travel plan from structured travel preferences.
+	 * Generates a personalized coffee order recommendation from structured drink preferences.
 	 */
-	@PostMapping("/plan")
-	public ResponseEntity<AiResponse> generatePlan(@Valid @RequestBody TravelPlanRequest request) {
-		logger.info("Generating travel plan for destination: '{}'", request.destination());
-		AiResponse response = backendService.generateTravelPlan(request);
+	@PostMapping("/coffee")
+	public ResponseEntity<CoffeeRecommendationResponse> generateCoffeeOrder(
+			@Valid @RequestBody CoffeeOrderRequest request) {
+		logger.info("Generating coffee recommendation: base='{}', temp='{}', size='{}'",
+				request.coffeeBase(), request.temperature(), request.cupSize());
+		CoffeeRecommendationResponse response = backendService.generateCoffeeRecommendation(request);
 		return ResponseEntity.ok(response);
 	}
 
@@ -45,7 +48,7 @@ public class AiController {
 	 */
 	@PostMapping("/chat")
 	public ResponseEntity<AiResponse> chat(@Valid @RequestBody ChatRequest request) {
-		logger.info("Processing chat request with {} message(s) in history", request.messages().size());
+		logger.info("Processing coffee chat request with {} message(s) in history", request.messages().size());
 		AiResponse response = backendService.chat(request.messages());
 		return ResponseEntity.ok(response);
 	}

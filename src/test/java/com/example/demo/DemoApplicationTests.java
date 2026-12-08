@@ -33,7 +33,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.example.demo.dto.AiResponse;
 import com.example.demo.dto.ChatMessage;
 import com.example.demo.dto.ChatRequest;
-import com.example.demo.dto.TravelPlanRequest;
+import com.example.demo.dto.CoffeeOrderRequest;
+import com.example.demo.dto.CoffeeRecommendationResponse;
 import com.example.demo.exception.GlobalExceptionHandler;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,6 +50,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DemoApplicationTests {
+
+	private static final String SAMPLE_COFFEE_JSON = """
+			{
+			  "drinkName": "Spiced Brown Sugar Oat Latte",
+			  "description": "Creamy oat milk paired with rich espresso and warm brown sugar cinnamon notes.",
+			  "cupSize": "Medium",
+			  "temperature": "Iced",
+			  "coffeeBase": "Latte",
+			  "milkChoice": "Oat Milk",
+			  "espressoShots": "2 shots of espresso",
+			  "syrupPumps": "2 pumps brown sugar syrup",
+			  "toppings": "Light cinnamon dusting",
+			  "estimatedCaffeine": "~150 mg",
+			  "estimatedCalories": "~185 kcal",
+			  "estimatedPriceRange": "~$4.75–$5.75",
+			  "matchExplanation": "Crafted iced with dairy-free oat milk, warm brown sugar flavor, and moderate sweetness in the $4–$6 range.",
+			  "baristaOrderSentence": "Hi! May I please have a medium iced oat milk latte with two pumps of brown sugar syrup and a light dusting of cinnamon?"
+			}
+			""";
 
 	private ChatModel chatModel;
 	private UserRepository userRepository;
@@ -67,77 +87,149 @@ class DemoApplicationTests {
 				.build();
 	}
 
+	private CoffeeOrderRequest sampleOrderRequest() {
+		return new CoffeeOrderRequest(
+				"Iced",
+				"Latte",
+				"Medium",
+				"Oat Milk",
+				"Lightly Sweetened",
+				"Brown Sugar",
+				"Regular",
+				"$4–$6",
+				"Dairy-free, light ice",
+				List.of());
+	}
+
 	// =========================================================================
-	// BackendService Tests
+	// BackendService Coffee Recommendation Tests
 	// =========================================================================
 
 	@Test
-	void generateTravelPlanRendersMarkdownAndEscapesHtml() {
+	void generateCoffeeRecommendationParsesStructuredJsonAndLabelsEstimates() {
 		Usage usage = mock(Usage.class);
-		when(usage.getPromptTokens()).thenReturn(15);
-		when(usage.getCompletionTokens()).thenReturn(25);
-		when(usage.getTotalTokens()).thenReturn(40);
+		when(usage.getPromptTokens()).thenReturn(20);
+		when(usage.getCompletionTokens()).thenReturn(45);
+		when(usage.getTotalTokens()).thenReturn(65);
 		ChatResponseMetadata metadata = ChatResponseMetadata.builder().usage(usage).build();
 
 		ChatResponse mockResponse = new ChatResponse(
-				List.of(new Generation(new AssistantMessage("## Day 1: Kyoto\n- Visit **Fushimi Inari** <script>alert(1)</script>"))),
+				List.of(new Generation(new AssistantMessage(SAMPLE_COFFEE_JSON))),
 				metadata);
 		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
 
-		TravelPlanRequest request = new TravelPlanRequest("Japan", "2 weeks", "History and food", "Moderate");
-		AiResponse result = backendService.generateTravelPlan(request);
+		CoffeeRecommendationResponse result = backendService.generateCoffeeRecommendation(sampleOrderRequest());
 
-		assertThat(result.userPrompt()).contains("Japan", "2 weeks", "History and food", "Moderate");
-		assertThat(result.markdown()).contains("## Day 1: Kyoto");
-		assertThat(result.html()).contains("<h2>Day 1: Kyoto</h2>");
-		assertThat(result.html()).contains("<strong>Fushimi Inari</strong>");
-		assertThat(result.html()).doesNotContain("<script>");
+		assertThat(result.drinkName()).isEqualTo("Spiced Brown Sugar Oat Latte");
+		assertThat(result.cupSize()).isEqualTo("Medium");
+		assertThat(result.temperature()).isEqualTo("Iced");
+		assertThat(result.coffeeBase()).isEqualTo("Latte");
+		assertThat(result.milkChoice()).isEqualTo("Oat Milk");
+		assertThat(result.espressoShots()).isEqualTo("2 shots of espresso");
+		assertThat(result.syrupPumps()).isEqualTo("2 pumps brown sugar syrup");
+		assertThat(result.toppings()).isEqualTo("Light cinnamon dusting");
+		assertThat(result.estimatedCaffeine()).contains("~150 mg").contains("estimated");
+		assertThat(result.estimatedCalories()).contains("~185 kcal").contains("estimated");
+		assertThat(result.estimatedPriceRange()).contains("~$4.75–$5.75").contains("estimated");
+		assertThat(result.baristaOrderSentence()).contains("medium iced oat milk latte");
+		assertThat(result.estimateDisclaimer()).contains("approximate estimates");
+
+		ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+		verify(chatModel).call(promptCaptor.capture());
+
+		List<Message> sentMessages = promptCaptor.getValue().getInstructions();
+		assertThat(sentMessages).hasSize(2);
+		assertThat(sentMessages.get(0)).isInstanceOf(SystemMessage.class);
+		assertThat(sentMessages.get(0).getText()).contains("BrewBuddy AI");
+		assertThat(sentMessages.get(1).getText())
+				.contains("Iced")
+				.contains("Latte")
+				.contains("Oat Milk")
+				.contains("Brown Sugar")
+				.contains("Dairy-free, light ice");
 	}
 
 	@Test
-	void renderMarkdownToHtmlRendersGfmTables() {
-		String markdown = """
-				| Day | Activity | Cost |
-				| --- | --- | --- |
-				| Day 1 | Tokyo Tower | $30 |
-				| Day 2 | Mount Fuji | $100 |
-				""";
-		String html = backendService.renderMarkdownToHtml(markdown);
-		assertThat(html).contains("<table>");
-		assertThat(html).contains("<thead>");
-		assertThat(html).contains("<th>Activity</th>");
-		assertThat(html).contains("<td>Tokyo Tower</td>");
-	}
-
-	@Test
-	void generateTravelPlanAppliesDefaultFallbacksWhenFieldsAreBlank() {
-		ChatResponse mockResponse = new ChatResponse(List.of(new Generation(new AssistantMessage("Suggested plan"))));
+	void generateCoffeeRecommendationIncludesExcludedDrinksForGenerateAnotherOrder() {
+		ChatResponse mockResponse = new ChatResponse(
+				List.of(new Generation(new AssistantMessage(SAMPLE_COFFEE_JSON))));
 		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
 
-		TravelPlanRequest blankRequest = new TravelPlanRequest("   ", null, "", null);
-		AiResponse result = backendService.generateTravelPlan(blankRequest);
+		CoffeeOrderRequest repeatRequest = new CoffeeOrderRequest(
+				"Surprise Me",
+				"Let AI Decide",
+				"Large",
+				"Almond Milk",
+				"Regular",
+				"Caramel",
+				"Extra Caffeine",
+				"No Preference",
+				"",
+				List.of("Caramel Cloud Macchiato", "Toasted Almond Cold Brew"));
 
-		assertThat(result.userPrompt())
-				.contains("Open to suggestions")
-				.contains("Flexible")
-				.contains("General sightseeing and local culture")
-				.contains("Moderate / flexible");
+		backendService.generateCoffeeRecommendation(repeatRequest);
+
+		ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+		verify(chatModel).call(promptCaptor.capture());
+
+		String userText = promptCaptor.getValue().getInstructions().get(1).getText();
+		assertThat(userText)
+				.contains("Surprise Me")
+				.contains("Let AI Decide")
+				.contains("Caramel Cloud Macchiato, Toasted Almond Cold Brew");
+	}
+
+	@Test
+	void generateCoffeeRecommendationHandlesNullOrEmptyModelResponses() {
+		assertThatThrownBy(() -> backendService.generateCoffeeRecommendation(null))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("cannot be null");
+
+		when(chatModel.call(any(Prompt.class))).thenReturn(null);
+		assertThatThrownBy(() -> backendService.generateCoffeeRecommendation(sampleOrderRequest()))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("empty response");
+
+		ChatResponse emptyResultResponse = mock(ChatResponse.class);
+		when(emptyResultResponse.getResult()).thenReturn(null);
+		when(chatModel.call(any(Prompt.class))).thenReturn(emptyResultResponse);
+		assertThatThrownBy(() -> backendService.generateCoffeeRecommendation(sampleOrderRequest()))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("empty response");
+	}
+
+	@Test
+	void renderMarkdownToHtmlEscapesHtmlAndRendersGfmTables() {
+		String markdown = """
+				## Tasting Notes <script>alert(1)</script>
+
+				| Drink | Size | Estimate |
+				| --- | --- | --- |
+				| Oat Latte | Medium | ~$5.00 |
+				""";
+		String html = backendService.renderMarkdownToHtml(markdown);
+		assertThat(html).contains("<h2>Tasting Notes");
+		assertThat(html).doesNotContain("<script>");
+		assertThat(html).contains("<table>");
+		assertThat(html).contains("<th>Estimate</th>");
+		assertThat(html).contains("<td>Oat Latte</td>");
 	}
 
 	@Test
 	void multiTurnChatPreservesRoleBoundariesAndSkipsBlankMessages() {
-		ChatResponse mockResponse = new ChatResponse(List.of(new Generation(new AssistantMessage("Take the Shinkansen bullet train."))));
+		ChatResponse mockResponse = new ChatResponse(
+				List.of(new Generation(new AssistantMessage("Try reducing to 1 pump of syrup and using unsweetened almond milk."))));
 		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
 
 		List<ChatMessage> history = new ArrayList<>();
-		history.add(new ChatMessage(ChatMessage.Role.USER, "Plan a trip to Japan"));
+		history.add(new ChatMessage(ChatMessage.Role.USER, "Recommend an iced vanilla latte."));
 		history.add(null);
 		history.add(new ChatMessage(ChatMessage.Role.USER, "   "));
-		history.add(new ChatMessage(ChatMessage.Role.ASSISTANT, "Here is your itinerary for Tokyo and Kyoto."));
-		history.add(new ChatMessage(ChatMessage.Role.USER, "How should I travel between them?"));
+		history.add(new ChatMessage(ChatMessage.Role.ASSISTANT, "Try an Iced Vanilla Oat Latte."));
+		history.add(new ChatMessage(ChatMessage.Role.USER, "How can I make it lower calorie?"));
 
 		AiResponse response = backendService.chat(history);
-		assertThat(response.markdown()).isEqualTo("Take the Shinkansen bullet train.");
+		assertThat(response.markdown()).isEqualTo("Try reducing to 1 pump of syrup and using unsweetened almond milk.");
 
 		ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
 		verify(chatModel).call(promptCaptor.capture());
@@ -145,6 +237,7 @@ class DemoApplicationTests {
 		List<Message> sentMessages = promptCaptor.getValue().getInstructions();
 		assertThat(sentMessages).hasSize(4);
 		assertThat(sentMessages.get(0)).isInstanceOf(SystemMessage.class);
+		assertThat(sentMessages.get(0).getText()).contains("coffee assistant");
 		assertThat(sentMessages.get(1)).isInstanceOf(UserMessage.class);
 		assertThat(sentMessages.get(2)).isInstanceOf(AssistantMessage.class);
 		assertThat(sentMessages.get(3)).isInstanceOf(UserMessage.class);
@@ -162,56 +255,93 @@ class DemoApplicationTests {
 				.hasMessageContaining("Conversation history cannot be empty");
 	}
 
-	@Test
-	void nullModelResponsesAreHandledGracefully() {
-		when(chatModel.call(any(Prompt.class))).thenReturn(null);
-		AiResponse nullResponse = backendService.generateTravelPlan(new TravelPlanRequest("Tokyo", null, null, null));
-		assertThat(nullResponse.markdown()).isEmpty();
-
-		ChatResponse emptyResultResponse = mock(ChatResponse.class);
-		when(emptyResultResponse.getResult()).thenReturn(null);
-		when(chatModel.call(any(Prompt.class))).thenReturn(emptyResultResponse);
-		AiResponse emptyResponse = backendService.generateTravelPlan(new TravelPlanRequest("Tokyo", null, null, null));
-		assertThat(emptyResponse.markdown()).isEmpty();
-	}
-
 	// =========================================================================
 	// Controller Endpoint & Validation Tests
 	// =========================================================================
 
 	@Test
-	void controllerPlanEndpointReturnsAiResponse() throws Exception {
-		Usage usage = mock(Usage.class);
-		when(usage.getPromptTokens()).thenReturn(10);
-		when(usage.getCompletionTokens()).thenReturn(20);
-		when(usage.getTotalTokens()).thenReturn(30);
-		ChatResponseMetadata metadata = ChatResponseMetadata.builder().usage(usage).build();
-
+	void controllerCoffeeEndpointReturnsCoffeeRecommendation() throws Exception {
 		ChatResponse mockResponse = new ChatResponse(
-				List.of(new Generation(new AssistantMessage("Visit the Eiffel Tower."))),
-				metadata);
+				List.of(new Generation(new AssistantMessage(SAMPLE_COFFEE_JSON))));
 		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
 
-		mockMvc.perform(post("/ai/plan")
+		mockMvc.perform(post("/ai/coffee")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{
-						  "destination": "Paris",
-						  "dates": "May 2026",
-						  "interests": "Art, Architecture",
-						  "budget": "High"
+						  "temperature": "Iced",
+						  "coffeeBase": "Latte",
+						  "cupSize": "Medium",
+						  "milkPreference": "Oat Milk",
+						  "sweetnessLevel": "Lightly Sweetened",
+						  "flavorPreference": "Brown Sugar",
+						  "caffeinePreference": "Regular",
+						  "budget": "$4–$6",
+						  "additionalPreferences": "Dairy-free, light ice",
+						  "excludedDrinks": []
 						}
 						"""))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.userPrompt").exists())
-				.andExpect(jsonPath("$.markdown").value("Visit the Eiffel Tower."))
-				.andExpect(jsonPath("$.html").value("<p>Visit the Eiffel Tower.</p>\n"));
+				.andExpect(jsonPath("$.drinkName").value("Spiced Brown Sugar Oat Latte"))
+				.andExpect(jsonPath("$.cupSize").value("Medium"))
+				.andExpect(jsonPath("$.temperature").value("Iced"))
+				.andExpect(jsonPath("$.coffeeBase").value("Latte"))
+				.andExpect(jsonPath("$.milkChoice").value("Oat Milk"))
+				.andExpect(jsonPath("$.espressoShots").value("2 shots of espresso"))
+				.andExpect(jsonPath("$.syrupPumps").value("2 pumps brown sugar syrup"))
+				.andExpect(jsonPath("$.toppings").value("Light cinnamon dusting"))
+				.andExpect(jsonPath("$.estimatedCalories").value("~185 kcal (estimated)"))
+				.andExpect(jsonPath("$.estimatedCaffeine").value("~150 mg (estimated)"))
+				.andExpect(jsonPath("$.estimatedPriceRange").value("~$4.75–$5.75 (estimated)"))
+				.andExpect(jsonPath("$.baristaOrderSentence").exists())
+				.andExpect(jsonPath("$.estimateDisclaimer").exists());
+	}
+
+	@Test
+	void controllerCoffeeValidationRejectsInvalidOptionsAndOversizedNotes() throws Exception {
+		mockMvc.perform(post("/ai/coffee")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "temperature": "Boiling",
+						  "coffeeBase": "Latte",
+						  "cupSize": "Medium",
+						  "milkPreference": "Oat Milk",
+						  "sweetnessLevel": "Regular",
+						  "flavorPreference": "Vanilla",
+						  "caffeinePreference": "Regular",
+						  "budget": "$4–$6"
+						}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"))
+				.andExpect(jsonPath("$.detail").value("temperature: Drink temperature must be Hot, Iced, Blended, or Surprise Me"));
+
+		String oversizedNotes = "A".repeat(501);
+		mockMvc.perform(post("/ai/coffee")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "temperature": "Hot",
+						  "coffeeBase": "Mocha",
+						  "cupSize": "Large",
+						  "milkPreference": "Whole Milk",
+						  "sweetnessLevel": "Extra Sweet",
+						  "flavorPreference": "Chocolate",
+						  "caffeinePreference": "Regular",
+						  "budget": "$6–$8",
+						  "additionalPreferences": "%s"
+						}
+						""".formatted(oversizedNotes)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"))
+				.andExpect(jsonPath("$.detail").value("additionalPreferences: Additional preferences must be 500 characters or fewer"));
 	}
 
 	@Test
 	void controllerChatEndpointProcessesConversationHistory() throws Exception {
 		ChatResponse mockResponse = new ChatResponse(
-				List.of(new Generation(new AssistantMessage("Louvre tickets cost around 22 euros."))));
+				List.of(new Generation(new AssistantMessage("Ask for decaf espresso shots to keep caffeine minimal."))));
 		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
 
 		mockMvc.perform(post("/ai/chat")
@@ -219,16 +349,16 @@ class DemoApplicationTests {
 				.content("""
 						{
 						  "messages": [
-						    { "role": "USER", "content": "Tell me about Paris" },
-						    { "role": "ASSISTANT", "content": "Paris is known for the Eiffel Tower and Louvre." },
-						    { "role": "USER", "content": "How much are Louvre tickets?" }
+						    { "role": "USER", "content": "I got a vanilla oat latte." },
+						    { "role": "ASSISTANT", "content": "Great choice!" },
+						    { "role": "USER", "content": "How can I make it caffeine-free?" }
 						  ]
 						}
 						"""))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.userPrompt").value("How much are Louvre tickets?"))
-				.andExpect(jsonPath("$.markdown").value("Louvre tickets cost around 22 euros."))
-				.andExpect(jsonPath("$.html").value("<p>Louvre tickets cost around 22 euros.</p>\n"));
+				.andExpect(jsonPath("$.userPrompt").value("How can I make it caffeine-free?"))
+				.andExpect(jsonPath("$.markdown").value("Ask for decaf espresso shots to keep caffeine minimal."))
+				.andExpect(jsonPath("$.html").value("<p>Ask for decaf espresso shots to keep caffeine minimal.</p>\n"));
 	}
 
 	@Test
@@ -309,21 +439,6 @@ class DemoApplicationTests {
 	}
 
 	@Test
-	void controllerPlanValidationRejectsOversizedDestination() throws Exception {
-		String oversizedDestination = "A".repeat(201);
-		mockMvc.perform(post("/ai/plan")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{
-						  "destination": "%s"
-						}
-						""".formatted(oversizedDestination)))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"))
-				.andExpect(jsonPath("$.detail").value("destination: Destination must be 200 characters or fewer"));
-	}
-
-	@Test
 	void controllerChatValidationRejectsBlankMessageContent() throws Exception {
 		mockMvc.perform(post("/ai/chat")
 				.contentType(MediaType.APPLICATION_JSON)
@@ -355,11 +470,18 @@ class DemoApplicationTests {
 	void globalExceptionHandlerHandlesUnexpectedRuntimeExceptions() throws Exception {
 		when(chatModel.call(any(Prompt.class))).thenThrow(new RuntimeException("Vertex AI quota exceeded"));
 
-		mockMvc.perform(post("/ai/plan")
+		mockMvc.perform(post("/ai/coffee")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{
-						  "destination": "Tokyo"
+						  "temperature": "Hot",
+						  "coffeeBase": "Americano",
+						  "cupSize": "Small",
+						  "milkPreference": "No Milk",
+						  "sweetnessLevel": "Unsweetened",
+						  "flavorPreference": "No Added Flavor",
+						  "caffeinePreference": "Regular",
+						  "budget": "Under $4"
 						}
 						"""))
 				.andExpect(status().isInternalServerError())
@@ -380,6 +502,22 @@ class DemoApplicationTests {
 	// =========================================================================
 	// DTO & Application Initialization Tests
 	// =========================================================================
+
+	@Test
+	void coffeeOrderRequestDefensivelyCopiesExcludedDrinksList() {
+		List<String> mutableExcluded = new ArrayList<>();
+		mutableExcluded.add("Vanilla Oat Latte");
+
+		CoffeeOrderRequest request = new CoffeeOrderRequest(
+				"Hot", "Latte", "Medium", "Oat Milk", "Regular", "Vanilla", "Regular", "$4–$6", "", mutableExcluded);
+		mutableExcluded.clear();
+
+		assertThat(request.excludedDrinks()).containsExactly("Vanilla Oat Latte");
+
+		CoffeeOrderRequest nullExcludedRequest = new CoffeeOrderRequest(
+				"Hot", "Latte", "Medium", "Oat Milk", "Regular", "Vanilla", "Regular", "$4–$6", "", null);
+		assertThat(nullExcludedRequest.excludedDrinks()).isEqualTo(Collections.emptyList());
+	}
 
 	@Test
 	void chatRequestDefensivelyCopiesMessagesList() {

@@ -1,69 +1,104 @@
 /**
- * Frontend controller for the Personal Travel Agent application.
+ * Frontend controller for BrewBuddy AI – Your Personal Coffee Assistant.
  */
 import { attachCsrfToForm, getCsrfHeaders, loadCurrentUser } from '/js/auth.js';
 
 attachCsrfToForm(document.getElementById('logoutForm'));
 loadCurrentUser('currentUsername');
 
-const travelForm = document.getElementById('travelForm');
-const destinationInput = document.getElementById('destination');
-const datesInput = document.getElementById('dates');
-const interestsInput = document.getElementById('interests');
-const budgetInput = document.getElementById('budget');
+const coffeeForm = document.getElementById('coffeeForm');
+const coffeeBaseSelect = document.getElementById('coffeeBase');
+const milkPreferenceSelect = document.getElementById('milkPreference');
+const flavorPreferenceSelect = document.getElementById('flavorPreference');
+const additionalPreferencesInput = document.getElementById('additionalPreferences');
+
 const generateBtn = document.getElementById('generateBtn');
 const generateBtnSpinner = document.getElementById('generateBtnSpinner');
 const generateBtnText = document.getElementById('generateBtnText');
+const formResetBtn = document.getElementById('formResetBtn');
 
-const suggestionsDisplay = document.getElementById('suggestionsDisplay');
-const suggestionsContent = document.getElementById('suggestionsContent');
+const loadingIndicator = document.getElementById('loadingIndicator');
 const errorDisplay = document.getElementById('errorDisplay');
 const errorMessage = document.getElementById('errorMessage');
+
+const recommendationCard = document.getElementById('recommendationCard');
+const resultDrinkName = document.getElementById('resultDrinkName');
+const resultDescription = document.getElementById('resultDescription');
+const resultBadgeSize = document.getElementById('resultBadgeSize');
+const resultBadgeTemp = document.getElementById('resultBadgeTemp');
+const resultBadgeBase = document.getElementById('resultBadgeBase');
+const resultBadgeMilk = document.getElementById('resultBadgeMilk');
+const resultCalories = document.getElementById('resultCalories');
+const resultCaffeine = document.getElementById('resultCaffeine');
+const resultPrice = document.getElementById('resultPrice');
+const resultSizeAndTemp = document.getElementById('resultSizeAndTemp');
+const resultBaseAndMilk = document.getElementById('resultBaseAndMilk');
+const resultEspressoShots = document.getElementById('resultEspressoShots');
+const resultSyrupPumps = document.getElementById('resultSyrupPumps');
+const resultToppings = document.getElementById('resultToppings');
+const resultMatchExplanation = document.getElementById('resultMatchExplanation');
+const resultBaristaOrder = document.getElementById('resultBaristaOrder');
+const resultDisclaimer = document.getElementById('resultDisclaimer');
+
+const copyOrderBtn = document.getElementById('copyOrderBtn');
+const copyOrderBtnText = document.getElementById('copyOrderBtnText');
+const copyOrderStatus = document.getElementById('copyOrderStatus');
+const generateAnotherBtn = document.getElementById('generateAnotherBtn');
+const resetPreferencesBtn = document.getElementById('resetPreferencesBtn');
 
 const chatContainer = document.getElementById('chatContainer');
 const chatForm = document.getElementById('chatForm');
 const chatInput = document.getElementById('chatInput');
 const sendChatBtn = document.getElementById('sendChatBtn');
 const sendChatSpinner = document.getElementById('sendChatSpinner');
-const sendChatIcon = document.getElementById('sendChatIcon');
+const sendChatLabel = document.getElementById('sendChatLabel');
 const chatHistoryDisplay = document.getElementById('chatHistoryDisplay');
 
-/**
- * Structured multi-turn conversation history [{ role: 'USER' | 'ASSISTANT', content: string }]
- */
 let conversationHistory = [];
+let previousDrinkNames = [];
+let copyResetTimeout = null;
 
-/**
- * Toggles the loading state of the primary plan generation button.
- * @param {boolean} isLoading
- */
-function setGenerateLoading(isLoading) {
-    generateBtn.disabled = isLoading;
-    generateBtn.setAttribute('aria-busy', String(isLoading));
-    generateBtn.classList.toggle('opacity-60', isLoading);
-    generateBtn.classList.toggle('cursor-not-allowed', isLoading);
-    generateBtnSpinner.classList.toggle('hidden', !isLoading);
-    generateBtnText.textContent = isLoading ? 'Generating...' : 'Get Travel Suggestions';
+function getCheckedRadioValue(name, fallback) {
+    const selected = coffeeForm.querySelector(`input[name="${name}"]:checked`);
+    return selected ? selected.value : fallback;
 }
 
-/**
- * Toggles the loading state of the follow-up chat submit button.
- * @param {boolean} isLoading
- */
+function buildOrderPayload(excludePrevious) {
+    return {
+        temperature: getCheckedRadioValue('temperature', 'Hot'),
+        coffeeBase: coffeeBaseSelect.value,
+        cupSize: getCheckedRadioValue('cupSize', 'Medium'),
+        milkPreference: milkPreferenceSelect.value,
+        sweetnessLevel: getCheckedRadioValue('sweetnessLevel', 'Regular'),
+        flavorPreference: flavorPreferenceSelect.value,
+        caffeinePreference: getCheckedRadioValue('caffeinePreference', 'Regular'),
+        budget: getCheckedRadioValue('budget', '$4–$6'),
+        additionalPreferences: additionalPreferencesInput.value.trim(),
+        excludedDrinks: excludePrevious ? previousDrinkNames.slice(-10) : []
+    };
+}
+
+function setGenerateLoading(isLoading) {
+    generateBtn.disabled = isLoading;
+    generateAnotherBtn.disabled = isLoading;
+    formResetBtn.disabled = isLoading;
+    resetPreferencesBtn.disabled = isLoading;
+    generateBtn.setAttribute('aria-busy', String(isLoading));
+    generateAnotherBtn.setAttribute('aria-busy', String(isLoading));
+    generateBtnSpinner.classList.toggle('hidden', !isLoading);
+    generateBtnText.textContent = isLoading ? 'Brewing Order...' : 'Generate My Coffee Order';
+    generateAnotherBtn.textContent = isLoading ? 'Brewing Another...' : 'Generate Another Order';
+    loadingIndicator.classList.toggle('hidden', !isLoading);
+}
+
 function setChatLoading(isLoading) {
     sendChatBtn.disabled = isLoading;
     chatInput.disabled = isLoading;
     sendChatBtn.setAttribute('aria-busy', String(isLoading));
-    sendChatBtn.classList.toggle('opacity-60', isLoading);
-    sendChatBtn.classList.toggle('cursor-not-allowed', isLoading);
     sendChatSpinner.classList.toggle('hidden', !isLoading);
-    sendChatIcon.classList.toggle('hidden', isLoading);
+    sendChatLabel.textContent = isLoading ? 'Thinking...' : 'Ask Barista';
 }
 
-/**
- * Displays or clears an error banner.
- * @param {string|null} message
- */
 function displayError(message) {
     if (message) {
         errorMessage.textContent = message;
@@ -74,28 +109,63 @@ function displayError(message) {
     }
 }
 
-/**
- * Safely appends a message to the chat history display without XSS vulnerabilities.
- * User messages are rendered strictly via textContent; AI responses use server-escaped HTML.
- *
- * @param {'USER'|'ASSISTANT'} role
- * @param {string} content - Plain text for USER, sanitized HTML for ASSISTANT
- */
+function resetCopyButtonState() {
+    if (copyResetTimeout) {
+        clearTimeout(copyResetTimeout);
+        copyResetTimeout = null;
+    }
+    copyOrderBtnText.textContent = 'Copy My Order';
+    copyOrderStatus.textContent = '';
+    copyOrderStatus.classList.add('hidden');
+}
+
+function renderRecommendation(data) {
+    resultDrinkName.textContent = data.drinkName || 'Custom BrewBuddy Drink';
+    resultDescription.textContent = data.description || '';
+
+    resultBadgeSize.textContent = `Size: ${data.cupSize || 'Medium'}`;
+    resultBadgeTemp.textContent = `Temp: ${data.temperature || 'Hot'}`;
+    resultBadgeBase.textContent = `Base: ${data.coffeeBase || 'Coffee'}`;
+    resultBadgeMilk.textContent = `Milk: ${data.milkChoice || 'Custom'}`;
+
+    resultCalories.textContent = data.estimatedCalories || 'Estimate unavailable';
+    resultCaffeine.textContent = data.estimatedCaffeine || 'Estimate unavailable';
+    resultPrice.textContent = data.estimatedPriceRange || 'Estimate unavailable';
+
+    resultSizeAndTemp.textContent = `${data.cupSize || 'Medium'} • ${data.temperature || 'Hot'}`;
+    resultBaseAndMilk.textContent = `${data.coffeeBase || 'Coffee'} with ${data.milkChoice || 'No Milk'}`;
+    resultEspressoShots.textContent = data.espressoShots || 'Standard';
+    resultSyrupPumps.textContent = data.syrupPumps || 'None';
+    resultToppings.textContent = data.toppings || 'None';
+
+    resultMatchExplanation.textContent = data.matchExplanation || '';
+    resultBaristaOrder.textContent = data.baristaOrderSentence || '';
+    resultDisclaimer.textContent = data.estimateDisclaimer
+        || 'Calories, caffeine, and prices are approximate estimates and vary by cafe.';
+
+    resetCopyButtonState();
+    recommendationCard.classList.remove('hidden');
+}
+
 function appendMessageToChat(role, content) {
     const wrapper = document.createElement('div');
-    wrapper.className = 'mb-3 last:mb-0 p-3 rounded-lg ' +
-        (role === 'USER' ? 'bg-blue-50 border border-blue-100' : 'bg-white border border-gray-200');
+    wrapper.className = 'mb-3 last:mb-0 p-3.5 rounded-lg border ' +
+        (role === 'USER'
+            ? 'bg-amber-50/70 border-amber-200'
+            : 'bg-white border-stone-200');
 
     const senderLabel = document.createElement('strong');
-    senderLabel.className = role === 'USER' ? 'text-blue-700 block mb-1' : 'text-emerald-700 block mb-1';
-    senderLabel.textContent = role === 'USER' ? 'You:' : 'Travel Agent:';
+    senderLabel.className = role === 'USER'
+        ? 'text-amber-900 block mb-1 text-sm'
+        : 'text-stone-800 block mb-1 text-sm';
+    senderLabel.textContent = role === 'USER' ? 'You:' : 'BrewBuddy AI:';
 
     const body = document.createElement('div');
     if (role === 'USER') {
-        body.className = 'text-gray-800 whitespace-pre-wrap';
+        body.className = 'text-stone-800 whitespace-pre-wrap text-sm';
         body.textContent = content;
     } else {
-        body.className = 'markdown-body text-gray-800 leading-relaxed';
+        body.className = 'markdown-body text-stone-800 leading-relaxed text-sm';
         body.innerHTML = content;
     }
 
@@ -105,43 +175,36 @@ function appendMessageToChat(role, content) {
     chatHistoryDisplay.scrollTop = chatHistoryDisplay.scrollHeight;
 }
 
-/**
- * Extracts a human-readable error message from a failed fetch Response.
- * @param {Response} response
- * @returns {Promise<string>}
- */
 async function extractErrorMessage(response) {
     try {
         const contentType = response.headers.get('content-type') || '';
         if (contentType.includes('application/problem+json') || contentType.includes('application/json')) {
             const problem = await response.json();
-            return problem.detail || problem.title || `Status ${response.status}`;
+            return problem.detail || problem.title || `Request failed (HTTP ${response.status}).`;
+        }
+        if (response.redirected && response.url && response.url.includes('/login')) {
+            return 'Your session expired. Please sign in again.';
         }
         const text = await response.text();
-        return text || `Status ${response.status}`;
+        return text && text.trim() ? text : `Request failed (HTTP ${response.status}).`;
     } catch {
-        return `Status ${response.status}`;
+        return `Unable to complete the request (HTTP ${response.status}).`;
     }
 }
 
-/**
- * Handles initial travel plan generation form submission.
- */
-travelForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
+async function requestCoffeeRecommendation(excludePrevious) {
     setGenerateLoading(true);
     displayError(null);
 
-    const payload = {
-        destination: destinationInput.value.trim(),
-        dates: datesInput.value.trim(),
-        interests: interestsInput.value.trim(),
-        budget: budgetInput.value.trim()
-    };
+    if (!excludePrevious) {
+        previousDrinkNames = [];
+    }
+
+    const payload = buildOrderPayload(excludePrevious);
 
     try {
         const csrfHeaders = await getCsrfHeaders();
-        const response = await fetch('/ai/plan', {
+        const response = await fetch('/ai/coffee', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -157,28 +220,92 @@ travelForm.addEventListener('submit', async (event) => {
         }
 
         const data = await response.json();
+        if (data.drinkName && !previousDrinkNames.includes(data.drinkName)) {
+            previousDrinkNames.push(data.drinkName);
+            if (previousDrinkNames.length > 10) {
+                previousDrinkNames = previousDrinkNames.slice(-10);
+            }
+        }
 
-        // Reset multi-turn conversation history with proper role boundaries
+        renderRecommendation(data);
+
         conversationHistory = [
-            { role: 'USER', content: data.userPrompt },
-            { role: 'ASSISTANT', content: data.markdown }
+            { role: 'USER', content: data.userPrompt || 'Recommend a personalized coffee order.' },
+            { role: 'ASSISTANT', content: data.summaryMarkdown || data.drinkName }
         ];
-
-        suggestionsContent.innerHTML = data.html;
-        suggestionsDisplay.classList.remove('hidden');
-        chatHistoryDisplay.innerHTML = '';
+        chatHistoryDisplay.replaceChildren();
         chatContainer.classList.remove('hidden');
+
+        recommendationCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
-        console.error('Travel plan generation error:', err);
-        displayError(`Failed to get travel suggestions: ${err.message}`);
+        console.error('Coffee recommendation error:', err);
+        displayError(`We couldn't brew your coffee recommendation right now: ${err.message}`);
     } finally {
         setGenerateLoading(false);
     }
+}
+
+function resetPreferences() {
+    coffeeForm.reset();
+    previousDrinkNames = [];
+    conversationHistory = [];
+    displayError(null);
+    resetCopyButtonState();
+    recommendationCard.classList.add('hidden');
+    chatHistoryDisplay.replaceChildren();
+    chatContainer.classList.add('hidden');
+    coffeeForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function copyOrderToClipboard() {
+    const sentence = (resultBaristaOrder.textContent || '').trim();
+    if (!sentence) {
+        return;
+    }
+
+    try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(sentence);
+        } else {
+            const tempTextarea = document.createElement('textarea');
+            tempTextarea.value = sentence;
+            tempTextarea.setAttribute('readonly', '');
+            tempTextarea.style.position = 'fixed';
+            tempTextarea.style.opacity = '0';
+            document.body.appendChild(tempTextarea);
+            tempTextarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempTextarea);
+        }
+
+        copyOrderBtnText.textContent = 'Copied!';
+        copyOrderStatus.textContent = 'Ordering sentence copied to your clipboard.';
+        copyOrderStatus.classList.remove('hidden');
+
+        if (copyResetTimeout) {
+            clearTimeout(copyResetTimeout);
+        }
+        copyResetTimeout = setTimeout(resetCopyButtonState, 2500);
+    } catch (err) {
+        console.error('Clipboard copy failed:', err);
+        copyOrderStatus.textContent = 'Could not access clipboard automatically. Please copy the text manually.';
+        copyOrderStatus.classList.remove('hidden');
+    }
+}
+
+coffeeForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await requestCoffeeRecommendation(false);
 });
 
-/**
- * Handles follow-up chat form submission.
- */
+generateAnotherBtn.addEventListener('click', async () => {
+    await requestCoffeeRecommendation(true);
+});
+
+formResetBtn.addEventListener('click', resetPreferences);
+resetPreferencesBtn.addEventListener('click', resetPreferences);
+copyOrderBtn.addEventListener('click', copyOrderToClipboard);
+
 chatForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const userText = chatInput.value.trim();
@@ -214,13 +341,11 @@ chatForm.addEventListener('submit', async (event) => {
         conversationHistory.push({ role: 'ASSISTANT', content: data.markdown });
         appendMessageToChat('ASSISTANT', data.html);
     } catch (err) {
-        console.error('Chat error:', err);
-        // Remove the failed turn from history so the user can retry cleanly
+        console.error('Coffee chat error:', err);
         conversationHistory.pop();
-        displayError(`Failed to send message: ${err.message}`);
+        displayError(`Failed to send follow-up question: ${err.message}`);
     } finally {
         setChatLoading(false);
         chatInput.focus();
     }
 });
-

@@ -1,6 +1,7 @@
 :root {
     --cream-bg: #faf5ee;
     --cream-accent: #f3e8d8;
+    --beige-soft: #efe3d2;
     --card-bg: #fffdf9;
     --coffee-dark: #362012;
     --coffee-primary: #5c3a21;
@@ -8,6 +9,9 @@
     --coffee-muted: #6e5443;
     --latte-border: #dfd0bf;
     --caramel-focus: #8c5a32;
+    --caramel-accent: #b87333;
+    --caramel-soft: #f7ebdc;
+    --espresso-deep: #2a180d;
 }
 
 body {
@@ -29,6 +33,8 @@ body {
 
 /* Accessible high-contrast focus ring */
 input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
     outline: 3px solid var(--caramel-focus);
@@ -105,7 +111,7 @@ a:focus-visible {
     box-sizing: border-box;
     padding: 0.65rem 0.85rem;
     border: 1px solid var(--latte-border);
-    border-radius: 0.5rem;
+    border-radius: 0.65rem;
     background-color: #ffffff;
     color: var(--coffee-dark);
     font-size: 0.95rem;
@@ -128,13 +134,13 @@ a:focus-visible {
     width: 100%;
     padding: 0.75rem 1rem;
     border: none;
-    border-radius: 0.5rem;
+    border-radius: 0.65rem;
     background-color: var(--coffee-primary);
     color: #fffaf3;
     font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s ease, transform 0.1s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 .coffee-btn:hover:not(:disabled) {
@@ -198,15 +204,16 @@ a:focus-visible {
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.75rem 1rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
     background-color: var(--cream-bg);
     border: 1px solid var(--latte-border);
-    border-radius: 0.75rem;
+    border-radius: 0.85rem;
     color: var(--coffee-dark);
 }
 
 .brewbuddy-topbar-left {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.65rem;
     font-size: 0.9rem;
@@ -219,6 +226,7 @@ a:focus-visible {
 
 .brewbuddy-topbar-right {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.85rem;
 }
@@ -226,18 +234,333 @@ a:focus-visible {
 .brewbuddy-logout-btn {
     padding: 0.4rem 0.85rem;
     border: 1px solid var(--coffee-primary);
-    border-radius: 0.45rem;
+    border-radius: 0.5rem;
     background-color: var(--coffee-primary);
     color: #fffaf3;
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s ease;
+    transition: background-color 0.2s ease, transform 0.15s ease;
     width: auto;
 }
 
 .brewbuddy-logout-btn:hover {
     background-color: var(--coffee-hover);
+}
+
+/* Main BrewBuddy AI Coffee Assistant Layout & Theme */
+.coffee-page-body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at top left, #fff9f0 0%, var(--cream-bg) 45%, var(--beige-soft) 100%);
+    color: var(--coffee-dark);
+}
+
+.coffee-main-shell {
+    background-color: var(--card-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 1.35rem;
+    box-shadow: 0 18px 42px rgba(54, 32, 18, 0.1);
+}
+
+.coffee-hero {
+    text-align: center;
+    padding: 0.5rem 0 1.5rem;
+    border-bottom: 1px solid var(--latte-border);
+    margin-bottom: 1.75rem;
+}
+
+.coffee-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.9rem;
+    border-radius: 9999px;
+    background-color: var(--caramel-soft);
+    border: 1px solid var(--latte-border);
+    color: var(--caramel-focus);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 0.85rem;
+}
+
+.coffee-hero-title {
+    margin: 0;
+    color: var(--coffee-dark);
+    letter-spacing: -0.02em;
+}
+
+.coffee-hero-subtitle {
+    margin: 0.55rem auto 0;
+    max-width: 36rem;
+    color: var(--coffee-muted);
+}
+
+/* Form Sections & Controls */
+.coffee-form-card {
+    background-color: var(--cream-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 1rem;
+    padding: 1.5rem;
+}
+
+.coffee-field-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--coffee-dark);
+    margin-bottom: 0.5rem;
+}
+
+.coffee-select {
+    width: 100%;
+    padding: 0.65rem 2.25rem 0.65rem 0.9rem;
+    border: 1px solid var(--latte-border);
+    border-radius: 0.7rem;
+    background-color: #ffffff;
+    color: var(--coffee-dark);
+    font-size: 0.95rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%235c3a21' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8' d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1.15rem;
+}
+
+.coffee-select:focus {
+    outline: none;
+    border-color: var(--caramel-focus);
+    box-shadow: 0 0 0 3px rgba(140, 90, 50, 0.18);
+}
+
+/* Segmented Radio Pill Controls */
+.pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.pill-option {
+    position: relative;
+}
+
+.pill-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+}
+
+.pill-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 0.9rem;
+    border-radius: 9999px;
+    border: 1px solid var(--latte-border);
+    background-color: #ffffff;
+    color: var(--coffee-dark);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.pill-label:hover {
+    border-color: var(--caramel-accent);
+    background-color: var(--caramel-soft);
+}
+
+.pill-input:checked + .pill-label {
+    background-color: var(--coffee-primary);
+    border-color: var(--coffee-primary);
+    color: #fffaf3;
+    font-weight: 600;
+    box-shadow: 0 4px 10px rgba(92, 58, 33, 0.22);
+}
+
+.pill-input:focus-visible + .pill-label {
+    outline: 3px solid var(--caramel-focus);
+    outline-offset: 2px;
+}
+
+/* Primary & Secondary Coffee Action Buttons */
+.coffee-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.85rem 1.85rem;
+    border: none;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, var(--coffee-primary) 0%, var(--caramel-focus) 100%);
+    color: #fffaf3;
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 10px 22px rgba(92, 58, 33, 0.24);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.coffee-cta-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 26px rgba(92, 58, 33, 0.3);
+    filter: brightness(1.04);
+}
+
+.coffee-cta-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.coffee-secondary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1.2rem;
+    border: 1px solid var(--latte-border);
+    border-radius: 0.7rem;
+    background-color: #ffffff;
+    color: var(--coffee-dark);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.coffee-secondary-btn:hover:not(:disabled) {
+    background-color: var(--cream-accent);
+    border-color: var(--caramel-accent);
+}
+
+.coffee-secondary-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.coffee-caramel-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.65rem 1.2rem;
+    border: 1px solid var(--caramel-focus);
+    border-radius: 0.7rem;
+    background-color: var(--caramel-focus);
+    color: #fffaf3;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.coffee-caramel-btn:hover:not(:disabled) {
+    background-color: var(--coffee-primary);
+}
+
+.coffee-caramel-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Loading & Results Cards */
+.coffee-loading-card {
+    background: linear-gradient(135deg, var(--cream-bg) 0%, var(--caramel-soft) 100%);
+    border: 1px solid var(--latte-border);
+    border-radius: 1rem;
+    padding: 1.75rem;
+    text-align: center;
+    color: var(--coffee-dark);
+}
+
+.coffee-results-card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 1.15rem;
+    overflow: hidden;
+    box-shadow: 0 14px 34px rgba(54, 32, 18, 0.1);
+    animation: coffeeFadeIn 0.28s ease-out;
+}
+
+@keyframes coffeeFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.coffee-results-header {
+    background: linear-gradient(135deg, var(--espresso-deep) 0%, var(--coffee-primary) 65%, var(--caramel-focus) 100%);
+    color: #fffaf3;
+    padding: 1.75rem;
+}
+
+.coffee-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    background-color: rgba(255, 250, 243, 0.16);
+    border: 1px solid rgba(255, 250, 243, 0.28);
+    color: #fffaf3;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.coffee-metric-card {
+    background-color: var(--cream-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 0.85rem;
+    padding: 1rem;
+    text-align: center;
+}
+
+.coffee-metric-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--coffee-muted);
+    margin-bottom: 0.35rem;
+}
+
+.coffee-metric-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--coffee-dark);
+}
+
+.coffee-detail-card {
+    background-color: var(--cream-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 0.85rem;
+    padding: 1.15rem;
+}
+
+.coffee-barista-box {
+    background: linear-gradient(135deg, var(--caramel-soft) 0%, var(--cream-accent) 100%);
+    border: 1px solid var(--caramel-accent);
+    border-radius: 0.9rem;
+    padding: 1.25rem;
+}
+
+.coffee-chat-card {
+    background-color: var(--cream-bg);
+    border: 1px solid var(--latte-border);
+    border-radius: 1rem;
+    padding: 1.5rem;
 }
 
 /* Clean typography formatting for rendered Markdown content */
@@ -246,29 +569,29 @@ a:focus-visible {
 .markdown-body h3,
 .markdown-body h4 {
     font-weight: 700;
-    color: #1f2937;
-    margin-top: 1.25rem;
+    color: var(--coffee-dark);
+    margin-top: 1.1rem;
     margin-bottom: 0.5rem;
 }
 
-.markdown-body h1 { font-size: 1.5rem; }
-.markdown-body h2 { font-size: 1.25rem; }
-.markdown-body h3 { font-size: 1.125rem; }
+.markdown-body h1 { font-size: 1.35rem; }
+.markdown-body h2 { font-size: 1.18rem; }
+.markdown-body h3 { font-size: 1.05rem; }
 
 .markdown-body p {
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.7rem;
 }
 
 .markdown-body ul {
     list-style-type: disc;
     padding-left: 1.5rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.7rem;
 }
 
 .markdown-body ol {
     list-style-type: decimal;
     padding-left: 1.5rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.7rem;
 }
 
 .markdown-body li {
@@ -277,5 +600,5 @@ a:focus-visible {
 
 .markdown-body strong {
     font-weight: 600;
-    color: #111827;
+    color: var(--coffee-dark);
 }

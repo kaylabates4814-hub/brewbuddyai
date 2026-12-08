@@ -2,6 +2,7 @@ package com.example.demo;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.commonmark.Extension;
@@ -21,6 +22,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,28 +33,53 @@ import org.springframework.util.StringUtils;
 
 import com.example.demo.dto.AiResponse;
 import com.example.demo.dto.ChatMessage;
+import com.example.demo.dto.CoffeeOrderRequest;
+import com.example.demo.dto.CoffeeRecommendationResponse;
 import com.example.demo.dto.CreateUserRequest;
-import com.example.demo.dto.TravelPlanRequest;
 
 @Service
 public class BackendService {
 
 	private static final Logger logger = LoggerFactory.getLogger(BackendService.class);
 
-	private static final String SYSTEM_PROMPT = """
-			You are a friendly, expert personal travel agent.
-			A user is looking for personalized travel suggestions and itinerary advice.
-			Format your response using clean, well-structured Markdown (headings, bullet points, bold text).
-			Do NOT wrap the entire response in a ```markdown or ```html code block.
-			Keep your tone warm, practical, and engaging.
+	static final String ESTIMATE_DISCLAIMER =
+			"Calories, caffeine, and prices are approximate estimates and vary by cafe, recipe, and serving size. Menu availability depends on your local coffee shop.";
+
+	private static final String COFFEE_SYSTEM_PROMPT = """
+			You are BrewBuddy AI, a friendly, knowledgeable personal coffee assistant and barista.
+			Your goal is to craft a personalized, delicious, realistic coffee order tailored to the user's exact preferences.
+			Rules you MUST follow:
+			1. Honor all preferences, especially caffeine level (Decaf must use decaf coffee/espresso), milk choice (No Milk means black/dairy-free with no milk), sweetness (Unsweetened means zero syrups or sugar), budget, and any dietary restrictions or allergies in additional preferences.
+			2. If Drink Temperature is "Surprise Me" or Coffee Base is "Let AI Decide", choose a specific, fitting temperature or coffee base rather than repeating "Surprise Me" or "Let AI Decide".
+			3. Clearly frame calories, caffeine, and prices as approximate estimates (e.g., "~150 mg (estimated)", "~190 kcal (estimated)", "~$4.75–$5.75 (estimated)").
+			4. Do NOT claim or imply that any specific coffee shop chain or brand offers a particular ingredient, syrup, or drink. Keep recommendations cafe-agnostic and easy to order at a typical coffee shop.
+			5. Make the baristaOrderSentence natural, polite, concise, and ready to read aloud to a barista.
+			6. Return ONLY valid JSON matching the requested schema.
 			""";
 
-	private static final String TRAVEL_PLAN_TEMPLATE = """
-			Please create a personalized travel plan based on my preferences:
-			- Preferred Destination: {destination}
-			- Travel Dates/Duration: {dates}
-			- Interests: {interests}
+	private static final String COFFEE_CHAT_SYSTEM_PROMPT = """
+			You are BrewBuddy AI, a friendly, knowledgeable personal coffee assistant.
+			A user is asking follow-up questions about their personalized coffee recommendation or how to customize it.
+			Format your response using clean, well-structured Markdown (headings, bullet points, bold text).
+			Do NOT wrap the entire response in a ```markdown or ```html code block.
+			Clearly label any nutrition, caffeine, or price figures as estimates, and do NOT claim that specific coffee shop chains offer unverified ingredients or menu items.
+			Keep your tone warm, helpful, and concise.
+			""";
+
+	private static final String COFFEE_ORDER_TEMPLATE = """
+			Create a personalized coffee drink recommendation using these preferences:
+			- Drink Temperature: {temperature}
+			- Coffee Base: {coffeeBase}
+			- Cup Size: {cupSize}
+			- Milk Preference: {milkPreference}
+			- Sweetness Level: {sweetnessLevel}
+			- Flavor Preference: {flavorPreference}
+			- Caffeine Preference: {caffeinePreference}
 			- Budget: {budget}
+			- Additional Preferences / Dietary Notes: {additionalPreferences}
+			{excludedSection}
+
+			{format}
 			""";
 
 	private final ChatModel chatModel;
@@ -60,6 +87,7 @@ public class BackendService {
 	private final String modelName;
 	private final Parser markdownParser;
 	private final HtmlRenderer htmlRenderer;
+	private final BeanOutputConverter<CoffeeAiPayload> coffeeOutputConverter;
 
 	public BackendService(ChatModel chatModel, UserRepository userRepository) {
 		this(chatModel, userRepository, "gemini-3.8-flash");
@@ -76,6 +104,7 @@ public class BackendService {
 		List<Extension> extensions = List.of(TablesExtension.create());
 		this.markdownParser = Parser.builder().extensions(extensions).build();
 		this.htmlRenderer = HtmlRenderer.builder().extensions(extensions).escapeHtml(true).build();
+		this.coffeeOutputConverter = new BeanOutputConverter<>(CoffeeAiPayload.class);
 	}
 
 	public User saveUser(CreateUserRequest request) {
@@ -96,21 +125,117 @@ public class BackendService {
 	}
 
 	/**
-	 * Builds a structured initial travel prompt from the user's preferences and calls the AI model.
+	 * Builds a structured coffee customization prompt, calls Gemini, and parses a structured coffee order.
 	 */
 	@Retryable(includes = { RuntimeException.class }, excludes = { IllegalArgumentException.class }, maxRetries = 3, delay = 2000, multiplier = 2)
-	public AiResponse generateTravelPlan(TravelPlanRequest request) {
-		PromptTemplate template = new PromptTemplate(TRAVEL_PLAN_TEMPLATE);
-		String userPrompt = template.render(Map.of(
-				"destination", defaultIfBlank(request.destination(), "Open to suggestions"),
-				"dates", defaultIfBlank(request.dates(), "Flexible"),
-				"interests", defaultIfBlank(request.interests(), "General sightseeing and local culture"),
-				"budget", defaultIfBlank(request.budget(), "Moderate / flexible")
+	public CoffeeRecommendationResponse generateCoffeeRecommendation(CoffeeOrderRequest request) {
+		if (request == null) {
+			throw new IllegalArgumentException("Coffee order request cannot be null.");
+		}
+
+		String excludedSection = "";
+		if (!request.excludedDrinks().isEmpty()) {
+			excludedSection = "- Previously Suggested Drinks to Avoid Repeating (suggest a creative, distinct alternative): "
+					+ String.join(", ", request.excludedDrinks());
+		}
+
+		PromptTemplate template = new PromptTemplate(COFFEE_ORDER_TEMPLATE);
+		String userPrompt = template.render(Map.ofEntries(
+				Map.entry("temperature", request.temperature().trim()),
+				Map.entry("coffeeBase", request.coffeeBase().trim()),
+				Map.entry("cupSize", request.cupSize().trim()),
+				Map.entry("milkPreference", request.milkPreference().trim()),
+				Map.entry("sweetnessLevel", request.sweetnessLevel().trim()),
+				Map.entry("flavorPreference", request.flavorPreference().trim()),
+				Map.entry("caffeinePreference", request.caffeinePreference().trim()),
+				Map.entry("budget", normalizeBudgetDisplay(request.budget())),
+				Map.entry("additionalPreferences", defaultIfBlank(request.additionalPreferences(), "None specified")),
+				Map.entry("excludedSection", excludedSection),
+				Map.entry("format", this.coffeeOutputConverter.getFormat())
 		)).trim();
 
-		List<ChatMessage> initialConversation = List.of(new ChatMessage(ChatMessage.Role.USER, userPrompt));
-		String markdown = callChatWithHistory(initialConversation);
-		return new AiResponse(userPrompt, markdown, renderMarkdownToHtml(markdown));
+		List<Message> messages = List.of(
+				new SystemMessage(COFFEE_SYSTEM_PROMPT),
+				new UserMessage(userPrompt));
+
+		GoogleGenAiChatOptions options = GoogleGenAiChatOptions.builder()
+				.model(this.modelName)
+				.thinkingLevel(GoogleGenAiThinkingLevel.LOW)
+				.responseMimeType("application/json")
+				.temperature(0.8)
+				.build();
+
+		String rawJson = callModel(new Prompt(messages, options));
+		if (!StringUtils.hasText(rawJson)) {
+			throw new IllegalStateException("The AI coffee assistant returned an empty response.");
+		}
+
+		CoffeeAiPayload payload = this.coffeeOutputConverter.convert(rawJson);
+		if (payload == null || !StringUtils.hasText(payload.drinkName()) || !StringUtils.hasText(payload.baristaOrderSentence())) {
+			throw new IllegalStateException("The AI coffee assistant returned an incomplete coffee recommendation.");
+		}
+
+		String drinkName = payload.drinkName().trim();
+		String description = defaultIfBlank(payload.description(), "A custom-crafted coffee beverage tailored to your taste profile.");
+		String cupSize = defaultIfBlank(payload.cupSize(), request.cupSize().trim());
+		String temperature = defaultIfBlank(payload.temperature(),
+				"Surprise Me".equals(request.temperature()) ? "Iced" : request.temperature().trim());
+		String coffeeBase = defaultIfBlank(payload.coffeeBase(),
+				"Let AI Decide".equals(request.coffeeBase()) ? "Latte" : request.coffeeBase().trim());
+		String milkChoice = defaultIfBlank(payload.milkChoice(), request.milkPreference().trim());
+		String espressoShots = defaultIfBlank(payload.espressoShots(), "Standard for selected size");
+		String syrupPumps = defaultIfBlank(payload.syrupPumps(), "None");
+		String toppings = defaultIfBlank(payload.toppings(), "None");
+		String estimatedCaffeine = ensureEstimateLabel(payload.estimatedCaffeine(), "Varies by roast and shot count (estimated)");
+		String estimatedCalories = ensureEstimateLabel(payload.estimatedCalories(), "Varies by milk and syrup choices (estimated)");
+		String estimatedPriceRange = ensureEstimateLabel(payload.estimatedPriceRange(), "Varies by cafe and location (estimated)");
+		String matchExplanation = defaultIfBlank(payload.matchExplanation(), "Tailored to match your selected coffee base, flavor, sweetness, and budget preferences.");
+		String baristaOrderSentence = payload.baristaOrderSentence().trim();
+
+		String summaryMarkdown = String.join("\n",
+				"### " + drinkName,
+				description,
+				"- **Size & Temperature:** " + cupSize + " " + temperature,
+				"- **Base & Milk:** " + coffeeBase + " with " + milkChoice,
+				"- **Espresso Shots:** " + espressoShots,
+				"- **Syrup Pumps:** " + syrupPumps,
+				"- **Toppings:** " + toppings,
+				"- **Estimated Caffeine:** " + estimatedCaffeine,
+				"- **Estimated Calories:** " + estimatedCalories,
+				"- **Estimated Price Range:** " + estimatedPriceRange,
+				"- **Barista Order:** \"" + baristaOrderSentence + "\"");
+
+		String cleanUserSummary = String.format(
+				Locale.ROOT,
+				"Preferences: %s %s %s, %s, %s sweetness, %s flavor, %s caffeine, %s budget. Additional notes: %s",
+				request.cupSize(),
+				request.temperature(),
+				request.coffeeBase(),
+				request.milkPreference(),
+				request.sweetnessLevel(),
+				request.flavorPreference(),
+				request.caffeinePreference(),
+				normalizeBudgetDisplay(request.budget()),
+				defaultIfBlank(request.additionalPreferences(), "None"));
+
+		return new CoffeeRecommendationResponse(
+				drinkName,
+				description,
+				cupSize,
+				temperature,
+				coffeeBase,
+				milkChoice,
+				espressoShots,
+				syrupPumps,
+				toppings,
+				estimatedCaffeine,
+				estimatedCalories,
+				estimatedPriceRange,
+				matchExplanation,
+				baristaOrderSentence,
+				ESTIMATE_DISCLAIMER,
+				cleanUserSummary,
+				summaryMarkdown);
 	}
 
 	/**
@@ -128,7 +253,7 @@ public class BackendService {
 
 	private String callChatWithHistory(List<ChatMessage> conversationHistory) {
 		List<Message> messages = new ArrayList<>(conversationHistory.size() + 1);
-		messages.add(new SystemMessage(SYSTEM_PROMPT));
+		messages.add(new SystemMessage(COFFEE_CHAT_SYSTEM_PROMPT));
 
 		for (ChatMessage msg : conversationHistory) {
 			if (msg == null || !StringUtils.hasText(msg.content())) {
@@ -146,7 +271,11 @@ public class BackendService {
 				.thinkingLevel(GoogleGenAiThinkingLevel.LOW)
 				.build();
 
-		ChatResponse response = this.chatModel.call(new Prompt(messages, options));
+		return callModel(new Prompt(messages, options));
+	}
+
+	private String callModel(Prompt prompt) {
+		ChatResponse response = this.chatModel.call(prompt);
 		logTokenUsage(response);
 
 		if (response == null) {
@@ -182,5 +311,44 @@ public class BackendService {
 
 	private static String defaultIfBlank(String value, String fallback) {
 		return StringUtils.hasText(value) ? value.trim() : fallback;
+	}
+
+	private static String normalizeBudgetDisplay(String budget) {
+		if (!StringUtils.hasText(budget)) {
+			return "No Preference";
+		}
+		return budget.trim().replace("-", "–");
+	}
+
+	private static String ensureEstimateLabel(String value, String fallback) {
+		if (!StringUtils.hasText(value)) {
+			return fallback;
+		}
+		String trimmed = value.trim();
+		String lower = trimmed.toLowerCase(Locale.ROOT);
+		if (lower.contains("est")) {
+			return trimmed;
+		}
+		return trimmed + " (estimated)";
+	}
+
+	/**
+	 * Internal schema target used to deserialize structured JSON output from Gemini.
+	 */
+	public record CoffeeAiPayload(
+			String drinkName,
+			String description,
+			String cupSize,
+			String temperature,
+			String coffeeBase,
+			String milkChoice,
+			String espressoShots,
+			String syrupPumps,
+			String toppings,
+			String estimatedCaffeine,
+			String estimatedCalories,
+			String estimatedPriceRange,
+			String matchExplanation,
+			String baristaOrderSentence) {
 	}
 }
