@@ -82,6 +82,18 @@ public class BackendService {
 			{format}
 			""";
 
+	private static final String SURPRISE_ORDER_TEMPLATE = """
+			A BrewBuddy AI user wants a brand-new surprise coffee recommendation based on their saved drinks history.
+			Analyze their preferences below, giving extra weight to drinks marked as FAVORITED, and craft a creative, distinct new drink they have not saved yet.
+
+			Saved & Favorited Drinks:
+			{savedDrinksSummary}
+
+			Previously Saved Drink Names to Avoid Repeating: {excludedDrinks}
+
+			{format}
+			""";
+
 	private final ChatModel chatModel;
 	private final UserRepository userRepository;
 	private final String modelName;
@@ -166,6 +178,99 @@ public class BackendService {
 				.build();
 
 		String rawJson = callModel(new Prompt(messages, options));
+		String cleanUserSummary = String.format(
+				Locale.ROOT,
+				"Preferences: %s %s %s, %s, %s sweetness, %s flavor, %s caffeine, %s budget. Additional notes: %s",
+				request.cupSize(),
+				request.temperature(),
+				request.coffeeBase(),
+				request.milkPreference(),
+				request.sweetnessLevel(),
+				request.flavorPreference(),
+				request.caffeinePreference(),
+				normalizeBudgetDisplay(request.budget()),
+				defaultIfBlank(request.additionalPreferences(), "None"));
+
+		return parseAndBuildCoffeeResponse(
+				rawJson,
+				"Surprise Me".equals(request.temperature()) ? "Iced" : request.temperature().trim(),
+				"Let AI Decide".equals(request.coffeeBase()) ? "Latte" : request.coffeeBase().trim(),
+				request.cupSize().trim(),
+				request.milkPreference().trim(),
+				cleanUserSummary);
+	}
+
+	/**
+	 * Generates a new surprise coffee recommendation tailored to the user's saved and favorited drinks.
+	 */
+	@Retryable(includes = { RuntimeException.class }, excludes = { IllegalArgumentException.class }, maxRetries = 3, delay = 2000, multiplier = 2)
+	public CoffeeRecommendationResponse generateSurpriseRecommendation(List<SavedDrink> savedDrinks) {
+		if (savedDrinks == null || savedDrinks.isEmpty()) {
+			throw new IllegalArgumentException("Save at least one drink before requesting a surprise recommendation.");
+		}
+
+		StringBuilder summaryBuilder = new StringBuilder();
+		List<String> excludedNames = new ArrayList<>();
+		for (SavedDrink drink : savedDrinks) {
+			if (drink == null || !StringUtils.hasText(drink.getDrinkName())) {
+				continue;
+			}
+			String name = drink.getDrinkName().trim();
+			excludedNames.add(name);
+			summaryBuilder.append("- ")
+					.append(drink.isFavorite() ? "[FAVORITED] " : "[SAVED] ")
+					.append(name)
+					.append(" (")
+					.append(defaultIfBlank(drink.getCupSize(), "Medium")).append(", ")
+					.append(defaultIfBlank(drink.getTemperature(), "Hot")).append(", ")
+					.append(defaultIfBlank(drink.getCoffeeBase(), "Coffee")).append(", ")
+					.append(defaultIfBlank(drink.getMilkChoice(), "Standard Milk")).append(", ")
+					.append(defaultIfBlank(drink.getSweetnessLevel(), "Regular")).append(" sweetness, ")
+					.append(defaultIfBlank(drink.getFlavorPreference(), "No Added Flavor")).append(", ")
+					.append(defaultIfBlank(drink.getCaffeinePreference(), "Regular")).append(" caffeine, ")
+					.append(normalizeBudgetDisplay(drink.getBudget())).append(" budget")
+					.append(")\n");
+		}
+
+		if (excludedNames.isEmpty()) {
+			throw new IllegalArgumentException("Save at least one drink before requesting a surprise recommendation.");
+		}
+
+		PromptTemplate template = new PromptTemplate(SURPRISE_ORDER_TEMPLATE);
+		String userPrompt = template.render(Map.of(
+				"savedDrinksSummary", summaryBuilder.toString().trim(),
+				"excludedDrinks", String.join(", ", excludedNames),
+				"format", this.coffeeOutputConverter.getFormat()
+		)).trim();
+
+		List<Message> messages = List.of(
+				new SystemMessage(COFFEE_SYSTEM_PROMPT),
+				new UserMessage(userPrompt));
+
+		GoogleGenAiChatOptions options = GoogleGenAiChatOptions.builder()
+				.model(this.modelName)
+				.thinkingLevel(GoogleGenAiThinkingLevel.LOW)
+				.responseMimeType("application/json")
+				.temperature(0.85)
+				.build();
+
+		String rawJson = callModel(new Prompt(messages, options));
+		return parseAndBuildCoffeeResponse(
+				rawJson,
+				"Iced",
+				"Latte",
+				"Medium",
+				"Oat Milk",
+				"Surprise recommendation based on " + excludedNames.size() + " saved drink(s)");
+	}
+
+	private CoffeeRecommendationResponse parseAndBuildCoffeeResponse(
+			String rawJson,
+			String fallbackTemp,
+			String fallbackBase,
+			String fallbackSize,
+			String fallbackMilk,
+			String cleanUserSummary) {
 		if (!StringUtils.hasText(rawJson)) {
 			throw new IllegalStateException("The AI coffee assistant returned an empty response.");
 		}
@@ -177,19 +282,17 @@ public class BackendService {
 
 		String drinkName = payload.drinkName().trim();
 		String description = defaultIfBlank(payload.description(), "A custom-crafted coffee beverage tailored to your taste profile.");
-		String cupSize = defaultIfBlank(payload.cupSize(), request.cupSize().trim());
-		String temperature = defaultIfBlank(payload.temperature(),
-				"Surprise Me".equals(request.temperature()) ? "Iced" : request.temperature().trim());
-		String coffeeBase = defaultIfBlank(payload.coffeeBase(),
-				"Let AI Decide".equals(request.coffeeBase()) ? "Latte" : request.coffeeBase().trim());
-		String milkChoice = defaultIfBlank(payload.milkChoice(), request.milkPreference().trim());
+		String cupSize = defaultIfBlank(payload.cupSize(), fallbackSize);
+		String temperature = defaultIfBlank(payload.temperature(), fallbackTemp);
+		String coffeeBase = defaultIfBlank(payload.coffeeBase(), fallbackBase);
+		String milkChoice = defaultIfBlank(payload.milkChoice(), fallbackMilk);
 		String espressoShots = defaultIfBlank(payload.espressoShots(), "Standard for selected size");
 		String syrupPumps = defaultIfBlank(payload.syrupPumps(), "None");
 		String toppings = defaultIfBlank(payload.toppings(), "None");
 		String estimatedCaffeine = ensureEstimateLabel(payload.estimatedCaffeine(), "Varies by roast and shot count (estimated)");
 		String estimatedCalories = ensureEstimateLabel(payload.estimatedCalories(), "Varies by milk and syrup choices (estimated)");
 		String estimatedPriceRange = ensureEstimateLabel(payload.estimatedPriceRange(), "Varies by cafe and location (estimated)");
-		String matchExplanation = defaultIfBlank(payload.matchExplanation(), "Tailored to match your selected coffee base, flavor, sweetness, and budget preferences.");
+		String matchExplanation = defaultIfBlank(payload.matchExplanation(), "Tailored to match your saved and favorited coffee tastes.");
 		String baristaOrderSentence = payload.baristaOrderSentence().trim();
 
 		String summaryMarkdown = String.join("\n",
@@ -204,19 +307,6 @@ public class BackendService {
 				"- **Estimated Calories:** " + estimatedCalories,
 				"- **Estimated Price Range:** " + estimatedPriceRange,
 				"- **Barista Order:** \"" + baristaOrderSentence + "\"");
-
-		String cleanUserSummary = String.format(
-				Locale.ROOT,
-				"Preferences: %s %s %s, %s, %s sweetness, %s flavor, %s caffeine, %s budget. Additional notes: %s",
-				request.cupSize(),
-				request.temperature(),
-				request.coffeeBase(),
-				request.milkPreference(),
-				request.sweetnessLevel(),
-				request.flavorPreference(),
-				request.caffeinePreference(),
-				normalizeBudgetDisplay(request.budget()),
-				defaultIfBlank(request.additionalPreferences(), "None"));
 
 		return new CoffeeRecommendationResponse(
 				drinkName,

@@ -39,6 +39,75 @@
 
         <div id="drinksAlert" class="alert alert-hidden" role="alert" aria-live="polite"></div>
 
+        <div id="surpriseBar" class="hidden coffee-form-card mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-base font-bold">Want something new?</h2>
+                <p class="text-xs opacity-80">Let BrewBuddy AI craft a new drink inspired by your saved and favorited orders.</p>
+            </div>
+            <button type="button" id="surpriseBtn" class="coffee-cta-btn whitespace-nowrap">
+                <svg id="surpriseBtnSpinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span id="surpriseBtnText">Surprise me</span>
+            </button>
+        </div>
+
+        <div id="surpriseLoading" class="hidden coffee-loading-card mb-6" role="status" aria-live="polite">
+            <div class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white border border-amber-200 mb-2 shadow-sm">
+                <svg class="animate-spin h-5 w-5 text-amber-800" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+            <p class="font-semibold text-base">Brewing a surprise recommendation from your saved tastes...</p>
+            <p class="text-xs opacity-75 mt-1">Balancing your saved and favorited drinks into something fresh.</p>
+        </div>
+
+        <section id="surpriseCard" class="hidden coffee-results-card mb-6" aria-live="polite">
+            <div class="coffee-results-header">
+                <p class="text-xs uppercase tracking-wider font-semibold opacity-80 mb-1">Surprise Recommendation Based on Your Tastes</p>
+                <h2 id="surpriseDrinkName" class="text-2xl font-bold mb-1.5"></h2>
+                <p id="surpriseDescription" class="text-sm opacity-95 leading-relaxed mb-3"></p>
+                <div class="flex flex-wrap gap-2">
+                    <span id="surpriseBadgeSize" class="coffee-tag"></span>
+                    <span id="surpriseBadgeTemp" class="coffee-tag"></span>
+                    <span id="surpriseBadgeBase" class="coffee-tag"></span>
+                    <span id="surpriseBadgeMilk" class="coffee-tag"></span>
+                </div>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Calories</div>
+                        <div id="surpriseCalories" class="coffee-metric-value"></div>
+                    </div>
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Caffeine</div>
+                        <div id="surpriseCaffeine" class="coffee-metric-value"></div>
+                    </div>
+                    <div class="coffee-metric-card">
+                        <div class="coffee-metric-label">Estimated Price Range</div>
+                        <div id="surprisePrice" class="coffee-metric-value"></div>
+                    </div>
+                </div>
+                <div class="coffee-detail-card">
+                    <h3 class="text-sm font-bold mb-1">Why It Matches Your Saved Tastes</h3>
+                    <p id="surpriseMatchExplanation" class="text-sm leading-relaxed"></p>
+                </div>
+                <div class="coffee-barista-box">
+                    <h3 class="text-sm font-bold mb-1.5">Ready-to-Use Barista Order</h3>
+                    <p id="surpriseBaristaOrder" class="text-sm font-medium leading-relaxed bg-white/80 rounded-lg p-3 border border-amber-200/80"></p>
+                </div>
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-stone-200">
+                    <button type="button" id="saveSurpriseBtn" class="coffee-cta-btn w-full sm:w-auto">
+                        Save to my drinks
+                    </button>
+                    <p id="surpriseDisclaimer" class="text-xs opacity-75 max-w-md"></p>
+                </div>
+            </div>
+        </section>
+
         <div id="loadingState" class="coffee-loading-card mb-6" role="status" aria-live="polite">
             <p class="font-semibold text-base">Loading your saved drinks...</p>
         </div>
@@ -69,11 +138,31 @@
         loadCurrentUser('currentUsername');
 
         const drinksAlert = document.getElementById('drinksAlert');
+        const surpriseBar = document.getElementById('surpriseBar');
+        const surpriseBtn = document.getElementById('surpriseBtn');
+        const surpriseBtnSpinner = document.getElementById('surpriseBtnSpinner');
+        const surpriseBtnText = document.getElementById('surpriseBtnText');
+        const surpriseLoading = document.getElementById('surpriseLoading');
+        const surpriseCard = document.getElementById('surpriseCard');
+        const surpriseDrinkName = document.getElementById('surpriseDrinkName');
+        const surpriseDescription = document.getElementById('surpriseDescription');
+        const surpriseBadgeSize = document.getElementById('surpriseBadgeSize');
+        const surpriseBadgeTemp = document.getElementById('surpriseBadgeTemp');
+        const surpriseBadgeBase = document.getElementById('surpriseBadgeBase');
+        const surpriseBadgeMilk = document.getElementById('surpriseBadgeMilk');
+        const surpriseCalories = document.getElementById('surpriseCalories');
+        const surpriseCaffeine = document.getElementById('surpriseCaffeine');
+        const surprisePrice = document.getElementById('surprisePrice');
+        const surpriseMatchExplanation = document.getElementById('surpriseMatchExplanation');
+        const surpriseBaristaOrder = document.getElementById('surpriseBaristaOrder');
+        const surpriseDisclaimer = document.getElementById('surpriseDisclaimer');
+        const saveSurpriseBtn = document.getElementById('saveSurpriseBtn');
         const loadingState = document.getElementById('loadingState');
         const emptyState = document.getElementById('emptyState');
         const drinksList = document.getElementById('drinksList');
 
         let savedDrinks = [];
+        let lastSurpriseRecommendation = null;
 
         function showAlert(message, type) {
             drinksAlert.textContent = message;
@@ -110,9 +199,11 @@
             drinksList.replaceChildren();
 
             if (!savedDrinks.length) {
+                surpriseBar.classList.add('hidden');
                 emptyState.classList.remove('hidden');
                 return;
             }
+            surpriseBar.classList.remove('hidden');
             emptyState.classList.add('hidden');
 
             for (const drink of savedDrinks) {
@@ -292,6 +383,121 @@
                 buttonEl.textContent = 'Delete';
             }
         }
+
+        function setSurpriseLoading(isLoading) {
+            surpriseBtn.disabled = isLoading;
+            surpriseBtn.setAttribute('aria-busy', String(isLoading));
+            surpriseBtnSpinner.classList.toggle('hidden', !isLoading);
+            surpriseBtnText.textContent = isLoading ? 'Brewing Surprise...' : 'Surprise me';
+            surpriseLoading.classList.toggle('hidden', !isLoading);
+        }
+
+        function renderSurpriseRecommendation(data) {
+            lastSurpriseRecommendation = data;
+            surpriseDrinkName.textContent = data.drinkName || 'Surprise BrewBuddy Drink';
+            surpriseDescription.textContent = data.description || '';
+            surpriseBadgeSize.textContent = `Size: ${data.cupSize || 'Medium'}`;
+            surpriseBadgeTemp.textContent = `Temp: ${data.temperature || 'Hot'}`;
+            surpriseBadgeBase.textContent = `Base: ${data.coffeeBase || 'Coffee'}`;
+            surpriseBadgeMilk.textContent = `Milk: ${data.milkChoice || 'Custom'}`;
+            surpriseCalories.textContent = data.estimatedCalories || 'Estimate unavailable';
+            surpriseCaffeine.textContent = data.estimatedCaffeine || 'Estimate unavailable';
+            surprisePrice.textContent = data.estimatedPriceRange || 'Estimate unavailable';
+            surpriseMatchExplanation.textContent = data.matchExplanation || '';
+            surpriseBaristaOrder.textContent = data.baristaOrderSentence || '';
+            surpriseDisclaimer.textContent = data.estimateDisclaimer
+                || 'Calories, caffeine, and prices are approximate estimates and vary by cafe.';
+
+            saveSurpriseBtn.disabled = false;
+            saveSurpriseBtn.textContent = 'Save to my drinks';
+            surpriseCard.classList.remove('hidden');
+        }
+
+        async function handleSurpriseMe() {
+            clearAlert();
+            setSurpriseLoading(true);
+
+            try {
+                const csrfHeaders = await getCsrfHeaders();
+                const response = await fetch('/api/drinks/surprise', {
+                    method: 'POST',
+                    headers: {
+                        ...csrfHeaders
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(
+                        response,
+                        'We could not brew a surprise recommendation right now. Please try again.'
+                    );
+                    showAlert(msg, 'error');
+                    return;
+                }
+
+                const data = await response.json();
+                renderSurpriseRecommendation(data);
+                surpriseCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } catch (err) {
+                console.error('Error generating surprise drink:', err);
+                showAlert('Network error generating a surprise recommendation. Please try again.', 'error');
+            } finally {
+                setSurpriseLoading(false);
+            }
+        }
+
+        async function handleSaveSurpriseDrink() {
+            if (!lastSurpriseRecommendation || !lastSurpriseRecommendation.drinkName) {
+                return;
+            }
+            clearAlert();
+            saveSurpriseBtn.disabled = true;
+            saveSurpriseBtn.textContent = 'Saving...';
+
+            try {
+                const csrfHeaders = await getCsrfHeaders();
+                const response = await fetch('/api/drinks', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...csrfHeaders
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        drinkName: lastSurpriseRecommendation.drinkName,
+                        baristaOrderSentence: lastSurpriseRecommendation.baristaOrderSentence,
+                        description: lastSurpriseRecommendation.description || '',
+                        temperature: lastSurpriseRecommendation.temperature || '',
+                        coffeeBase: lastSurpriseRecommendation.coffeeBase || '',
+                        cupSize: lastSurpriseRecommendation.cupSize || '',
+                        milkChoice: lastSurpriseRecommendation.milkChoice || ''
+                    })
+                });
+
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(response, 'Failed to save surprise drink.');
+                    showAlert(msg, 'error');
+                    saveSurpriseBtn.disabled = false;
+                    saveSurpriseBtn.textContent = 'Save to my drinks';
+                    return;
+                }
+
+                const saved = await response.json();
+                savedDrinks = [saved, ...savedDrinks];
+                renderDrinks();
+                saveSurpriseBtn.textContent = 'Saved to My Drinks';
+                showAlert('Surprise drink saved to your collection!', 'success');
+            } catch (err) {
+                console.error('Error saving surprise drink:', err);
+                showAlert('Network error saving surprise drink. Please try again.', 'error');
+                saveSurpriseBtn.disabled = false;
+                saveSurpriseBtn.textContent = 'Save to my drinks';
+            }
+        }
+
+        surpriseBtn.addEventListener('click', handleSurpriseMe);
+        saveSurpriseBtn.addEventListener('click', handleSaveSurpriseDrink);
 
         loadDrinks();
     </script>

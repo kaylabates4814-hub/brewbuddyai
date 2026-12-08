@@ -1,5 +1,6 @@
 package com.example.demo;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -253,6 +254,48 @@ class DemoApplicationTests {
 		assertThatThrownBy(() -> backendService.chat(List.of()))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("Conversation history cannot be empty");
+	}
+
+	@Test
+	void generateSurpriseRecommendationUsesMockedChatModelWithSavedAndFavoritedDrinks() {
+		ChatResponse mockResponse = new ChatResponse(
+				List.of(new Generation(new AssistantMessage(SAMPLE_COFFEE_JSON))));
+		when(chatModel.call(any(Prompt.class))).thenReturn(mockResponse);
+
+		SavedDrink favorited = new SavedDrink(
+				"d1", "barista", "Barista", "Caramel Oat Latte", "Medium iced caramel oat latte.",
+				null, "Iced", "Latte", "Medium", "Oat Milk", "Lightly Sweetened",
+				"Caramel", "Regular", "$4–$6", true, Instant.now());
+		SavedDrink regular = new SavedDrink(
+				"d2", "barista", "Barista", "Vanilla Cold Brew", "Large vanilla cold brew.",
+				null, "Iced", "Cold Brew", "Large", "Almond Milk", "Regular",
+				"Vanilla", "Extra Caffeine", "$4–$6", false, Instant.now());
+
+		CoffeeRecommendationResponse result = backendService.generateSurpriseRecommendation(List.of(favorited, regular));
+
+		assertThat(result.drinkName()).isEqualTo("Spiced Brown Sugar Oat Latte");
+		assertThat(result.estimatedCalories()).contains("~185 kcal").contains("estimated");
+		assertThat(result.baristaOrderSentence()).contains("medium iced oat milk latte");
+
+		ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+		verify(chatModel).call(promptCaptor.capture());
+
+		String userText = promptCaptor.getValue().getInstructions().get(1).getText();
+		assertThat(userText)
+				.contains("[FAVORITED] Caramel Oat Latte")
+				.contains("[SAVED] Vanilla Cold Brew")
+				.contains("Caramel Oat Latte, Vanilla Cold Brew");
+	}
+
+	@Test
+	void generateSurpriseRecommendationThrowsIllegalArgumentExceptionWhenNoDrinksSaved() {
+		assertThatThrownBy(() -> backendService.generateSurpriseRecommendation(null))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("Save at least one drink");
+
+		assertThatThrownBy(() -> backendService.generateSurpriseRecommendation(List.of()))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("Save at least one drink");
 	}
 
 	// =========================================================================

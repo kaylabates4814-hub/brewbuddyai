@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.demo.dto.CoffeeRecommendationResponse;
 import com.example.demo.dto.SaveDrinkRequest;
 import com.example.demo.dto.SavedDrinkResponse;
 import com.example.demo.service.SavedDrinkService;
@@ -28,9 +29,11 @@ import jakarta.validation.Valid;
 public class SavedDrinkController {
 
 	private final SavedDrinkRepository savedDrinkRepository;
+	private final BackendService backendService;
 
-	public SavedDrinkController(SavedDrinkRepository savedDrinkRepository) {
+	public SavedDrinkController(SavedDrinkRepository savedDrinkRepository, BackendService backendService) {
 		this.savedDrinkRepository = savedDrinkRepository;
+		this.backendService = backendService;
 	}
 
 	@GetMapping
@@ -79,5 +82,16 @@ public class SavedDrinkController {
 		}
 		boolean deleted = SavedDrinkService.deleteDrink(this.savedDrinkRepository, authentication.getName(), id);
 		return deleted ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+	}
+
+	@PostMapping("/surprise")
+	public ResponseEntity<CoffeeRecommendationResponse> surpriseMe(Authentication authentication) {
+		if (authentication == null || !authentication.isAuthenticated()) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+		List<SavedDrink> drinks = SavedDrinkService.getDrinksForUser(
+				this.savedDrinkRepository, authentication.getName());
+		CoffeeRecommendationResponse recommendation = this.backendService.generateSurpriseRecommendation(drinks);
+		return ResponseEntity.ok(recommendation);
 	}
 }

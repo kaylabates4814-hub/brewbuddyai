@@ -798,4 +798,45 @@ class AuthSecurityTests {
 
 		verify(savedDrinkRepository, never()).deleteById("d2");
 	}
+
+	@Test
+	void surpriseMeRequiresAuthAndCsrfAndReturnsRecommendation() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(post("/api/drinks/surprise")
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(post("/api/drinks/surprise")
+				.with(user("Barista")))
+				.andExpect(status().isForbidden());
+
+		SavedDrink saved = new SavedDrink(
+				"d1", "barista", "Barista", "Caramel Oat Latte", "Medium iced caramel oat latte.",
+				null, "Iced", "Latte", "Medium", "Oat Milk", "Lightly Sweetened",
+				"Caramel", "Regular", "$4–$6", true, Instant.now());
+		when(savedDrinkRepository.findByOwnerId("barista")).thenReturn(List.of(saved));
+		when(backendService.generateSurpriseRecommendation(List.of(saved)))
+				.thenReturn(new CoffeeRecommendationResponse(
+						"Toasted Hazelnut Oat Cortado",
+						"Rich espresso balanced with velvety steamed oat milk and toasted hazelnut.",
+						"Small", "Hot", "Espresso", "Oat Milk",
+						"2 shots", "1 pump hazelnut", "None",
+						"~130 mg (estimated)", "~110 kcal (estimated)", "~$4.25–$5.00 (estimated)",
+						"Inspired by your favorited oat milk latte.",
+						"May I please have a small hot oat milk cortado with one pump of hazelnut?",
+						"Calories, caffeine, and prices are approximate estimates.",
+						"Surprise recommendation", "### Toasted Hazelnut Oat Cortado"));
+
+		mockMvc.perform(post("/api/drinks/surprise")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.drinkName").value("Toasted Hazelnut Oat Cortado"))
+				.andExpect(jsonPath("$.baristaOrderSentence").value(
+						"May I please have a small hot oat milk cortado with one pump of hazelnut?"));
+	}
 }
