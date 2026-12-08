@@ -68,6 +68,9 @@
         } else if (params.has('registered')) {
             statusAlert.textContent = 'Account created successfully! Please sign in.';
             statusAlert.className = 'alert alert-success';
+        } else if (params.has('expired')) {
+            statusAlert.textContent = 'Your session expired. Please sign in again.';
+            statusAlert.className = 'alert alert-error';
         }
 
         attachCsrfToForm(document.getElementById('loginForm'));

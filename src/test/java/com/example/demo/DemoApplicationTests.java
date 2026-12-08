@@ -72,15 +72,13 @@ class DemoApplicationTests {
 			""";
 
 	private ChatModel chatModel;
-	private UserRepository userRepository;
 	private BackendService backendService;
 	private MockMvc mockMvc;
 
 	@BeforeEach
 	void setUp() {
 		chatModel = Mockito.mock(ChatModel.class);
-		userRepository = Mockito.mock(UserRepository.class);
-		backendService = new BackendService(chatModel, userRepository, "gemini-3.8-flash");
+		backendService = new BackendService(chatModel, "gemini-3.8-flash");
 
 		AiController controller = new AiController(backendService);
 		mockMvc = MockMvcBuilders.standaloneSetup(controller)
@@ -405,83 +403,6 @@ class DemoApplicationTests {
 	}
 
 	@Test
-	void controllerCreateUserEndpointSavesAndReturnsUser() throws Exception {
-		User savedUser = new User();
-		savedUser.setId(1L);
-		savedUser.setFirstName("Jane");
-		savedUser.setLastName("Doe");
-		when(userRepository.save(any(User.class))).thenReturn(savedUser);
-
-		mockMvc.perform(post("/ai/user")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{
-						  "firstName": "Jane",
-						  "lastName": "Doe"
-						}
-						"""))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(1))
-				.andExpect(jsonPath("$.firstName").value("Jane"))
-				.andExpect(jsonPath("$.lastName").value("Doe"));
-
-		ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
-		verify(userRepository).save(userCaptor.capture());
-		assertThat(userCaptor.getValue().getFirstName()).isEqualTo("Jane");
-		assertThat(userCaptor.getValue().getLastName()).isEqualTo("Doe");
-		assertThat(userCaptor.getValue().getId()).isNull();
-	}
-
-	@Test
-	void controllerGetAllUsersEndpointReturnsSavedUsers() throws Exception {
-		User user1 = new User("Jane", "Doe");
-		user1.setId(1L);
-		User user2 = new User("John", "Smith");
-		user2.setId(2L);
-		when(userRepository.findAll()).thenReturn(List.of(user1, user2));
-
-		mockMvc.perform(get("/ai/users")
-				.accept(MediaType.APPLICATION_JSON))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(2))
-				.andExpect(jsonPath("$[0].id").value(1))
-				.andExpect(jsonPath("$[0].firstName").value("Jane"))
-				.andExpect(jsonPath("$[0].lastName").value("Doe"))
-				.andExpect(jsonPath("$[1].id").value(2))
-				.andExpect(jsonPath("$[1].firstName").value("John"))
-				.andExpect(jsonPath("$[1].lastName").value("Smith"));
-	}
-
-	@Test
-	void controllerCreateUserEndpointRejectsBlankFields() throws Exception {
-		mockMvc.perform(post("/ai/user")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{
-						  "firstName": "   ",
-						  "lastName": ""
-						}
-						"""))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"));
-	}
-
-	@Test
-	void controllerCreateUserEndpointRejectsOversizedNames() throws Exception {
-		String longName = "A".repeat(101);
-		mockMvc.perform(post("/ai/user")
-				.contentType(MediaType.APPLICATION_JSON)
-				.content("""
-						{
-						  "firstName": "%s",
-						  "lastName": "Doe"
-						}
-						""".formatted(longName)))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"));
-	}
-
-	@Test
 	void controllerChatValidationRejectsBlankMessageContent() throws Exception {
 		mockMvc.perform(post("/ai/chat")
 				.contentType(MediaType.APPLICATION_JSON)
@@ -528,8 +449,22 @@ class DemoApplicationTests {
 						}
 						"""))
 				.andExpect(status().isInternalServerError())
-				.andExpect(jsonPath("$.title").value("AI Service Error"))
-				.andExpect(jsonPath("$.detail").value("Failed to generate a response from the AI service. Please try again shortly."));
+				.andExpect(jsonPath("$.title").value("Internal Server Error"))
+				.andExpect(jsonPath("$.detail").value("An unexpected server error occurred. Please try again shortly."));
+	}
+
+	@Test
+	void globalExceptionHandlerHandlesMalformedJsonAndMethodNotSupported() throws Exception {
+		mockMvc.perform(post("/ai/coffee")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{ malformed json "))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Malformed Request Body"))
+				.andExpect(jsonPath("$.detail").value("Malformed or unreadable request body."));
+
+		mockMvc.perform(get("/ai/coffee"))
+				.andExpect(status().isMethodNotAllowed())
+				.andExpect(jsonPath("$.title").value("Method Not Allowed"));
 	}
 
 	@Test
@@ -628,13 +563,8 @@ class DemoApplicationTests {
 		}
 
 		@Bean
-		UserRepository userRepository() {
-			return Mockito.mock(UserRepository.class);
-		}
-
-		@Bean
-		BackendService backendService(ChatModel chatModel, UserRepository userRepository) {
-			return new BackendService(chatModel, userRepository);
+		BackendService backendService(ChatModel chatModel) {
+			return new BackendService(chatModel);
 		}
 	}
 }

@@ -35,7 +35,6 @@ import com.example.demo.dto.AiResponse;
 import com.example.demo.dto.ChatMessage;
 import com.example.demo.dto.CoffeeOrderRequest;
 import com.example.demo.dto.CoffeeRecommendationResponse;
-import com.example.demo.dto.CreateUserRequest;
 
 @Service
 public class BackendService {
@@ -95,45 +94,25 @@ public class BackendService {
 			""";
 
 	private final ChatModel chatModel;
-	private final UserRepository userRepository;
 	private final String modelName;
 	private final Parser markdownParser;
 	private final HtmlRenderer htmlRenderer;
 	private final BeanOutputConverter<CoffeeAiPayload> coffeeOutputConverter;
 
-	public BackendService(ChatModel chatModel, UserRepository userRepository) {
-		this(chatModel, userRepository, "gemini-3.8-flash");
+	public BackendService(ChatModel chatModel) {
+		this(chatModel, "gemini-3.8-flash");
 	}
 
 	@Autowired
 	public BackendService(
 			ChatModel chatModel,
-			UserRepository userRepository,
 			@Value("${spring.ai.google.genai.chat.model:gemini-3.8-flash}") String modelName) {
 		this.chatModel = chatModel;
-		this.userRepository = userRepository;
 		this.modelName = modelName;
 		List<Extension> extensions = List.of(TablesExtension.create());
 		this.markdownParser = Parser.builder().extensions(extensions).build();
 		this.htmlRenderer = HtmlRenderer.builder().extensions(extensions).escapeHtml(true).build();
 		this.coffeeOutputConverter = new BeanOutputConverter<>(CoffeeAiPayload.class);
-	}
-
-	public User saveUser(CreateUserRequest request) {
-		User user = new User();
-		user.setFirstName(request.firstName().trim());
-		user.setLastName(request.lastName().trim());
-		return this.userRepository.save(user);
-	}
-
-	public User saveUser(User user) {
-		return this.userRepository.save(user);
-	}
-
-	public List<User> getAllUsers() {
-		List<User> users = new ArrayList<>();
-		this.userRepository.findAll().forEach(users::add);
-		return users;
 	}
 
 	/**

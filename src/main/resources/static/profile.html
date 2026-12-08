@@ -116,9 +116,26 @@
             profileAlert.className = 'alert alert-hidden';
         }
 
+        function handleExpiredSession(response) {
+            const contentType = response.headers.get('content-type') || '';
+            if (
+                response.status === 401 ||
+                (response.redirected && response.url && response.url.includes('/login')) ||
+                (response.ok && contentType.includes('text/html'))
+            ) {
+                showAlert('Your session expired. Please sign in again.', 'error');
+                window.location.href = '/login.html?expired=true';
+                return true;
+            }
+            return false;
+        }
+
         async function loadProfile() {
             try {
                 const response = await fetch('/api/profile', { credentials: 'same-origin' });
+                if (handleExpiredSession(response)) {
+                    return;
+                }
                 if (response.status === 404) {
                     return;
                 }
@@ -180,6 +197,10 @@
                     credentials: 'same-origin',
                     body: JSON.stringify({ firstName, lastName, email })
                 });
+
+                if (handleExpiredSession(response)) {
+                    return;
+                }
 
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(

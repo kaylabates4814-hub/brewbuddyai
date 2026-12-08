@@ -119,10 +119,6 @@ class AuthSecurityTests {
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
 
-		mockMvc.perform(get("/ai/users"))
-				.andExpect(status().is3xxRedirection())
-				.andExpect(redirectedUrl("/login.html"));
-
 		mockMvc.perform(get("/api/auth/me"))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
@@ -314,7 +310,6 @@ class AuthSecurityTests {
 
 	@Test
 	void authenticatedUserCanAccessProtectedPagesAndEndpoints() throws Exception {
-		when(backendService.getAllUsers()).thenReturn(List.of(new User("Jane", "Doe")));
 		when(backendService.generateCoffeeRecommendation(any()))
 				.thenReturn(new CoffeeRecommendationResponse(
 						"Velvet Vanilla Oat Latte",
@@ -355,10 +350,6 @@ class AuthSecurityTests {
 		mockMvc.perform(get("/api/auth/me").with(user("Barista")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.username").value("Barista"));
-
-		mockMvc.perform(get("/ai/users").with(user("Barista")))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[0].firstName").value("Jane"));
 
 		mockMvc.perform(post("/ai/coffee")
 				.with(user("Barista"))

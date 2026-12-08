@@ -174,6 +174,20 @@
             drinksAlert.className = 'alert alert-hidden';
         }
 
+        function handleExpiredSession(response) {
+            const contentType = response.headers.get('content-type') || '';
+            if (
+                response.status === 401 ||
+                (response.redirected && response.url && response.url.includes('/login')) ||
+                (response.ok && contentType.includes('text/html'))
+            ) {
+                showAlert('Your session expired. Please sign in again.', 'error');
+                window.location.href = '/login.html?expired=true';
+                return true;
+            }
+            return false;
+        }
+
         function formatTimestamp(isoString) {
             if (!isoString) {
                 return '';
@@ -303,6 +317,9 @@
 
             try {
                 const response = await fetch('/api/drinks', { credentials: 'same-origin' });
+                if (handleExpiredSession(response)) {
+                    return;
+                }
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(response, 'Failed to load your saved drinks.');
                     showAlert(msg, 'error');
@@ -332,6 +349,10 @@
                     },
                     credentials: 'same-origin'
                 });
+
+                if (handleExpiredSession(response)) {
+                    return;
+                }
 
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(response, 'Failed to update favorite status.');
@@ -364,6 +385,10 @@
                     },
                     credentials: 'same-origin'
                 });
+
+                if (handleExpiredSession(response)) {
+                    return;
+                }
 
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(response, 'Failed to delete saved drink.');
@@ -427,6 +452,10 @@
                     credentials: 'same-origin'
                 });
 
+                if (handleExpiredSession(response)) {
+                    return;
+                }
+
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(
                         response,
@@ -474,6 +503,10 @@
                         milkChoice: lastSurpriseRecommendation.milkChoice || ''
                     })
                 });
+
+                if (handleExpiredSession(response)) {
+                    return;
+                }
 
                 if (!response.ok) {
                     const msg = await extractProblemDetailMessage(response, 'Failed to save surprise drink.');

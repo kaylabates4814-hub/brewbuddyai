@@ -868,7 +868,7 @@ if [ "$NEED_RUN_DEPLOY" = true ]; then
         --memory=1Gi \
         --cpu=1 \
         --min-instances=0 \
-        --max-instances=5 \
+        --max-instances=1 \
         --timeout=300"
     run_step "Deploy Service to Cloud Run" "$DEPLOY_CMD"
     LAST_ENV_HASH="$CURRENT_ENV_HASH"

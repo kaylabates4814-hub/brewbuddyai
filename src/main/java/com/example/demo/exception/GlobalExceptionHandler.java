@@ -6,6 +6,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -28,6 +30,26 @@ public class GlobalExceptionHandler {
 
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, details);
 		problem.setTitle("Invalid Request Parameters");
+		return problem;
+	}
+
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	public ProblemDetail handleMessageNotReadable(HttpMessageNotReadableException ex) {
+		logger.warn("Malformed request body: {}", ex.getMessage());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+				HttpStatus.BAD_REQUEST,
+				"Malformed or unreadable request body.");
+		problem.setTitle("Malformed Request Body");
+		return problem;
+	}
+
+	@ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+	public ProblemDetail handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+		logger.warn("Method not supported: {}", ex.getMessage());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+				HttpStatus.METHOD_NOT_ALLOWED,
+				ex.getMessage());
+		problem.setTitle("Method Not Allowed");
 		return problem;
 	}
 
@@ -57,11 +79,11 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(Exception.class)
 	public ProblemDetail handleGenericException(Exception ex) {
-		logger.error("Unexpected error while processing AI request", ex);
+		logger.error("Unexpected error while processing request", ex);
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 				HttpStatus.INTERNAL_SERVER_ERROR,
-				"Failed to generate a response from the AI service. Please try again shortly.");
-		problem.setTitle("AI Service Error");
+				"An unexpected server error occurred. Please try again shortly.");
+		problem.setTitle("Internal Server Error");
 		return problem;
 	}
 }
