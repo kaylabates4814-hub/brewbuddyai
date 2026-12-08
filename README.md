@@ -124,6 +124,7 @@ Runtime IAM roles granted to the Cloud Run service account:
 
 ## Team
 
-* `<Team Member 1>` — Role / Contributions
-* `<Team Member 2>` — Role / Contributions
-* `<Team Member 3>` — Role / Contributions
+* `<Team Member 1>` — Kayla Bates
+* `<Team Member 2>` — Syed Rian
+* `<Team Member 3>` — Raahin Mojumder
+  
