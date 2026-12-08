@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrewBuddy AI – Your Profile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="coffee-page-body p-4 sm:p-6 md:p-8 flex items-start justify-center">
+    <main class="coffee-main-shell p-5 sm:p-8 w-full max-w-2xl">
+        <div class="brewbuddy-topbar">
+            <div class="brewbuddy-topbar-left">
+                <span class="brewbuddy-brand-pill">☕ BrewBuddy AI</span>
+                <span>Signed in as <strong id="currentUsername">...</strong></span>
+            </div>
+            <div class="brewbuddy-topbar-right">
+                <a href="/" class="coffee-link text-sm">&larr; Back to Coffee Assistant</a>
+                <form id="logoutForm" action="/logout" method="POST" style="margin: 0;">
+                    <button type="submit" id="logoutBtn" class="brewbuddy-logout-btn">Logout</button>
+                </form>
+            </div>
+        </div>
+
+        <header class="coffee-hero">
+            <div class="coffee-hero-badge">
+                <span aria-hidden="true">☕</span>
+                <span>Account Profile</span>
+            </div>
+            <h1 class="coffee-hero-title text-2xl sm:text-3xl font-bold">
+                Your Profile
+            </h1>
+            <p class="coffee-hero-subtitle text-sm sm:text-base">
+                Save your name and email address for your BrewBuddy AI account.
+            </p>
+        </header>
+
+        <div id="profileAlert" class="alert alert-hidden" role="alert" aria-live="polite"></div>
+
+        <form id="profileForm" class="coffee-form-card space-y-5" novalidate>
+            <div>
+                <label for="firstName" class="coffee-field-label">First Name</label>
+                <input
+                    type="text"
+                    id="firstName"
+                    name="firstName"
+                    class="coffee-input"
+                    autocomplete="given-name"
+                    maxlength="100"
+                    placeholder="Enter your first name"
+                    required
+                />
+            </div>
+
+            <div>
+                <label for="lastName" class="coffee-field-label">Last Name</label>
+                <input
+                    type="text"
+                    id="lastName"
+                    name="lastName"
+                    class="coffee-input"
+                    autocomplete="family-name"
+                    maxlength="100"
+                    placeholder="Enter your last name"
+                    required
+                />
+            </div>
+
+            <div>
+                <label for="email" class="coffee-field-label">Email Address</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    class="coffee-input"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@example.com"
+                    required
+                />
+            </div>
+
+            <button type="submit" id="saveProfileBtn" class="coffee-btn">Save Profile</button>
+        </form>
+    </main>
+
+    <script type="module">
+        import {
+            attachCsrfToForm,
+            extractProblemDetailMessage,
+            getCsrfHeaders,
+            loadCurrentUser
+        } from '/js/auth.js';
+
+        attachCsrfToForm(document.getElementById('logoutForm'));
+        loadCurrentUser('currentUsername');
+
+        const profileForm = document.getElementById('profileForm');
+        const firstNameInput = document.getElementById('firstName');
+        const lastNameInput = document.getElementById('lastName');
+        const emailInput = document.getElementById('email');
+        const saveProfileBtn = document.getElementById('saveProfileBtn');
+        const profileAlert = document.getElementById('profileAlert');
+
+        const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        function showAlert(message, type) {
+            profileAlert.textContent = message;
+            profileAlert.className = `alert ${type === 'error' ? 'alert-error' : 'alert-success'}`;
+        }
+
+        function clearAlert() {
+            profileAlert.textContent = '';
+            profileAlert.className = 'alert alert-hidden';
+        }
+
+        async function loadProfile() {
+            try {
+                const response = await fetch('/api/profile', { credentials: 'same-origin' });
+                if (response.status === 404) {
+                    return;
+                }
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(response, 'Unable to load your saved profile.');
+                    showAlert(msg, 'error');
+                    return;
+                }
+                const data = await response.json();
+                firstNameInput.value = data.firstName || '';
+                lastNameInput.value = data.lastName || '';
+                emailInput.value = data.email || '';
+            } catch (err) {
+                console.error('Error loading profile:', err);
+                showAlert('Network error loading your profile. Please refresh and try again.', 'error');
+            }
+        }
+
+        profileForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            clearAlert();
+
+            const firstName = firstNameInput.value.trim();
+            const lastName = lastNameInput.value.trim();
+            const email = emailInput.value.trim();
+
+            if (!firstName) {
+                showAlert('First name is required.', 'error');
+                firstNameInput.focus();
+                return;
+            }
+            if (!lastName) {
+                showAlert('Last name is required.', 'error');
+                lastNameInput.focus();
+                return;
+            }
+            if (!email) {
+                showAlert('Email is required.', 'error');
+                emailInput.focus();
+                return;
+            }
+            if (!EMAIL_REGEX.test(email)) {
+                showAlert('Please enter a valid email address.', 'error');
+                emailInput.focus();
+                return;
+            }
+
+            saveProfileBtn.disabled = true;
+            saveProfileBtn.textContent = 'Saving...';
+
+            try {
+                const csrfHeaders = await getCsrfHeaders();
+                const response = await fetch('/api/profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...csrfHeaders
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ firstName, lastName, email })
+                });
+
+                if (!response.ok) {
+                    const msg = await extractProblemDetailMessage(
+                        response,
+                        'Failed to save profile. Please check your details and try again.'
+                    );
+                    showAlert(msg, 'error');
+                    return;
+                }
+
+                const saved = await response.json();
+                firstNameInput.value = saved.firstName || firstName;
+                lastNameInput.value = saved.lastName || lastName;
+                emailInput.value = saved.email || email;
+                showAlert('Profile saved successfully!', 'success');
+            } catch (err) {
+                console.error('Error saving profile:', err);
+                showAlert('Network error saving your profile. Please try again.', 'error');
+            } finally {
+                saveProfileBtn.disabled = false;
+                saveProfileBtn.textContent = 'Save Profile';
+            }
+        });
+
+        loadProfile();
+    </script>
+</body>
+</html>

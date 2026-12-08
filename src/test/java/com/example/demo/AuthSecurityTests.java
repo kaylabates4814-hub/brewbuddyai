@@ -26,6 +26,7 @@ import com.example.demo.dto.RegisterRequest;
 import com.example.demo.exception.DuplicateUsernameException;
 import com.example.demo.exception.GlobalExceptionHandler;
 import com.example.demo.service.AuthService;
+import com.example.demo.service.ProfileService;
 
 import jakarta.servlet.http.Cookie;
 
@@ -40,13 +41,14 @@ import static org.springframework.security.test.web.servlet.response.SecurityMoc
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = { AuthController.class, AiController.class })
-@Import({ SecurityConfig.class, WebConfig.class, AuthService.class, GlobalExceptionHandler.class })
+@WebMvcTest(controllers = { AuthController.class, AiController.class, ProfileController.class })
+@Import({ SecurityConfig.class, WebConfig.class, AuthService.class, ProfileService.class, GlobalExceptionHandler.class })
 class AuthSecurityTests {
 
 	@Autowired
@@ -57,6 +59,9 @@ class AuthSecurityTests {
 
 	@MockitoBean
 	private UserAccountRepository userAccountRepository;
+
+	@MockitoBean
+	private UserProfileRepository userProfileRepository;
 
 	@MockitoBean
 	private BackendService backendService;
@@ -84,7 +89,15 @@ class AuthSecurityTests {
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
 
-		mockMvc.perform(get("/user.html"))
+		mockMvc.perform(get("/profile.html"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(get("/profile"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+
+		mockMvc.perform(get("/api/profile"))
 				.andExpect(status().is3xxRedirection())
 				.andExpect(redirectedUrl("/login.html"));
 
@@ -233,6 +246,7 @@ class AuthSecurityTests {
 		String encoded = passwordEncoder.encode("lattePass99");
 		UserAccount stored = new UserAccount("barista", "Barista", encoded, "ROLE_USER", Instant.now());
 		when(userAccountRepository.findById("barista")).thenReturn(Optional.of(stored));
+		when(userProfileRepository.existsById("barista")).thenReturn(true);
 
 		Cookie xsrfCookie = fetchXsrfCookie();
 
@@ -308,7 +322,10 @@ class AuthSecurityTests {
 		mockMvc.perform(get("/").with(user("Barista")))
 				.andExpect(status().isOk());
 
-		mockMvc.perform(get("/user.html").with(user("Barista")))
+		mockMvc.perform(get("/profile.html").with(user("Barista")))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(get("/profile").with(user("Barista")))
 				.andExpect(status().isOk());
 
 		mockMvc.perform(get("/api/auth/me").with(user("Barista")))
@@ -345,6 +362,7 @@ class AuthSecurityTests {
 		String encoded = passwordEncoder.encode("lattePass99");
 		UserAccount stored = new UserAccount("barista", "Barista", encoded, "ROLE_USER", Instant.now());
 		when(userAccountRepository.findById("barista")).thenReturn(Optional.of(stored));
+		when(userProfileRepository.existsById("barista")).thenReturn(true);
 
 		Cookie xsrfCookie = fetchXsrfCookie();
 
@@ -406,5 +424,154 @@ class AuthSecurityTests {
 
 		assertThatThrownBy(() -> service.loadUserByUsername("   "))
 				.isInstanceOf(UsernameNotFoundException.class);
+	}
+
+	// =========================================================================
+	// Profile Endpoint & Post-Login Redirect Tests
+	// =========================================================================
+
+	@Test
+	void formLoginRedirectsToProfileWhenNoSavedProfileExists() throws Exception {
+		String encoded = passwordEncoder.encode("lattePass99");
+		UserAccount stored = new UserAccount("barista", "Barista", encoded, "ROLE_USER", Instant.now());
+		when(userAccountRepository.findById("barista")).thenReturn(Optional.of(stored));
+		when(userProfileRepository.existsById("barista")).thenReturn(false);
+
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(post("/login")
+				.cookie(xsrfCookie)
+				.param("_csrf", xsrfCookie.getValue())
+				.param("username", "Barista")
+				.param("password", "lattePass99"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/profile.html"))
+				.andExpect(authenticated().withUsername("Barista"));
+	}
+
+	@Test
+	void unauthenticatedProfileWriteIsRejected() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(put("/api/profile")
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "firstName": "Jane",
+						  "lastName": "Doe",
+						  "email": "jane@example.com"
+						}
+						"""))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/login.html"));
+	}
+
+	@Test
+	void getProfileReturnsNotFoundWhenNoProfileExists() throws Exception {
+		when(userProfileRepository.findById("barista")).thenReturn(Optional.empty());
+
+		mockMvc.perform(get("/api/profile").with(user("Barista")))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void getProfileReturnsSavedProfileForAuthenticatedUser() throws Exception {
+		UserProfile stored = new UserProfile(
+				"barista", "Barista", "Jane", "Doe", "jane@example.com", Instant.now());
+		when(userProfileRepository.findById("barista")).thenReturn(Optional.of(stored));
+
+		mockMvc.perform(get("/api/profile").with(user("Barista")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.username").value("Barista"))
+				.andExpect(jsonPath("$.firstName").value("Jane"))
+				.andExpect(jsonPath("$.lastName").value("Doe"))
+				.andExpect(jsonPath("$.email").value("jane@example.com"));
+	}
+
+	@Test
+	void saveProfileStoresTrimmedFieldsTiedToAuthenticatedUsername() throws Exception {
+		when(userProfileRepository.save(any(UserProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(put("/api/profile")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "firstName": "  Jane  ",
+						  "lastName": "  Doe  ",
+						  "email": "  jane.doe@example.com  "
+						}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.username").value("Barista"))
+				.andExpect(jsonPath("$.firstName").value("Jane"))
+				.andExpect(jsonPath("$.lastName").value("Doe"))
+				.andExpect(jsonPath("$.email").value("jane.doe@example.com"));
+
+		ArgumentCaptor<UserProfile> captor = ArgumentCaptor.forClass(UserProfile.class);
+		verify(userProfileRepository).save(captor.capture());
+
+		UserProfile saved = captor.getValue();
+		assertThat(saved.getId()).isEqualTo("barista");
+		assertThat(saved.getUsername()).isEqualTo("Barista");
+		assertThat(saved.getFirstName()).isEqualTo("Jane");
+		assertThat(saved.getLastName()).isEqualTo("Doe");
+		assertThat(saved.getEmail()).isEqualTo("jane.doe@example.com");
+	}
+
+	@Test
+	void saveProfileRequiresCsrfToken() throws Exception {
+		mockMvc.perform(put("/api/profile")
+				.with(user("Barista"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "firstName": "Jane",
+						  "lastName": "Doe",
+						  "email": "jane@example.com"
+						}
+						"""))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void saveProfileRejectsBlankFieldsAndInvalidEmail() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(put("/api/profile")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "firstName": "   ",
+						  "lastName": "",
+						  "email": ""
+						}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"));
+
+		mockMvc.perform(post("/api/profile")
+				.with(user("Barista"))
+				.cookie(xsrfCookie)
+				.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "firstName": "Jane",
+						  "lastName": "Doe",
+						  "email": "not-an-email"
+						}
+						"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.title").value("Invalid Request Parameters"))
+				.andExpect(jsonPath("$.detail").value("email: Please enter a valid email address"));
 	}
 }

@@ -9,12 +9,18 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.DefaultRedirectStrategy;
+import org.springframework.security.web.RedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.filter.OncePerRequestFilter;
+
+import com.example.demo.service.ProfileService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -36,7 +42,25 @@ public class SecurityConfig {
 	}
 
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	public AuthenticationSuccessHandler authenticationSuccessHandler(ProfileService profileService) {
+		SavedRequestAwareAuthenticationSuccessHandler defaultHandler = new SavedRequestAwareAuthenticationSuccessHandler();
+		defaultHandler.setDefaultTargetUrl("/");
+		defaultHandler.setAlwaysUseDefaultTargetUrl(false);
+		RedirectStrategy redirectStrategy = new DefaultRedirectStrategy();
+
+		return (request, response, authentication) -> {
+			if (!profileService.hasProfile(authentication.getName())) {
+				redirectStrategy.sendRedirect(request, response, "/profile.html");
+				return;
+			}
+			defaultHandler.onAuthenticationSuccess(request, response, authentication);
+		};
+	}
+
+	@Bean
+	public SecurityFilterChain securityFilterChain(
+			HttpSecurity http,
+			AuthenticationSuccessHandler authenticationSuccessHandler) throws Exception {
 		CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
 
 		http
@@ -61,7 +85,7 @@ public class SecurityConfig {
 				.formLogin(form -> form
 						.loginPage("/login.html")
 						.loginProcessingUrl("/login")
-						.defaultSuccessUrl("/", false)
+						.successHandler(authenticationSuccessHandler)
 						.failureUrl("/login.html?error=true")
 						.permitAll())
 				.logout(logout -> logout
