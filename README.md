@@ -1,152 +1,129 @@
-# Spring Boot Gemini Demo
+# BrewBuddy AI – Your Personal Coffee Assistant
 
-This is a full-stack demo project built with **Spring Boot**, **Spring AI** (Google Vertex AI Gemini), and **Spring Data Cloud Datastore**, deployed as a serverless container on **Google Cloud Run**.
-
-> **Deployment Architecture Note:** This project deploys to **Google Cloud Run** (using `Dockerfile`, Cloud Build, and `run.sh`) rather than Google App Engine. Do not use `mvn appengine:deploy` or `app.yaml` — use `./run.sh` to build and deploy to Cloud Run.
+**BrewBuddy AI** is a full-stack Spring Boot web application powered by **Spring AI (Google GenAI / Vertex AI Gemini)** and **Google Cloud Datastore**, protected by **Spring Security** (form login, BCrypt password hashing, and CSRF protection), and designed to run locally or as a serverless container on **Google Cloud Run**.
 
 ---
 
-## Option 1: Using Google Cloud Shell (Recommended Quickstart)
+## Deployed URL
 
-Google Cloud Shell already comes pre-installed with **Java 21**, **Maven**, **Git**, and the **Google Cloud SDK (`gcloud`)**.
-
-### 1. Clone the Repository & Enter the Project Folder
-
-Open [Google Cloud Shell](https://shell.cloud.google.com/) and run:
-
-```bash
-git clone https://github.com/jravi123/spring-gemini-example.git
-cd spring-gemini-example
-chmod +x run.sh mvnw
-```
-
-### 2A. Enable APIs & Run Locally in Cloud Shell
-
-If you want to run the server inside Cloud Shell and preview it in your browser:
-
-```bash
-# 1. List your GCP projects, pick a number [1-N], sync application.properties, and enable APIs:
-./run.sh --apis-only
-
-# 2. Start the local Spring Boot server on port 8080:
-./mvnw spring-boot:run
-```
-
-Then click the **Web Preview** button in the top-right corner of Cloud Shell and select **Preview on port 8080** (visit `/` for the Travel Planner and `/user.html` for Create User).
-
-### 2B. Or Build & Deploy to Google Cloud Run
-
-To run tests, build the container image in Cloud Build, and deploy to a public Cloud Run URL in one step:
-
-```bash
-# Prompts you to pick your target GCP project by number [1-N], then builds & deploys:
-./run.sh
-```
+* **Live Application:** `<DEPLOYED_CLOUD_RUN_URL>` *(updated after running `./run.sh`)*
 
 ---
 
-## Option 2: Using Your Local Computer
+## Features & Endpoints
 
-> **Note for Windows Users:** Because `run.sh` is a Bash script that uses Linux commands, please open **Git Bash** (included with [Git for Windows](https://gitforwindows.org/)) or **WSL (Windows Subsystem for Linux)** to run the commands below. If using Windows PowerShell or Command Prompt to start the server after enabling APIs, use `.\mvnw.cmd spring-boot:run` instead of `./mvnw spring-boot:run`.
+### 1. Personalized Coffee Recommendations & Follow-Up Chat (`/` — `index.html`)
+* **`POST /ai/coffee`** (`AiController.generateCoffeeOrder` $\rightarrow$ `BackendService.generateCoffeeRecommendation`):
+  * Accepts structured drink preferences (`temperature`, `coffeeBase`, `cupSize`, `milkPreference`, `sweetnessLevel`, `flavorPreference`, `caffeinePreference`, `budget`, optional `additionalPreferences`, and `excludedDrinks`).
+  * Uses **Spring AI `BeanOutputConverter`** with Gemini (`gemini-3.8-flash`) to return structured JSON (`CoffeeRecommendationResponse`) including drink name, description, ingredients breakdown, approximate calorie/caffeine/price estimates, match explanation, and a ready-to-read `baristaOrderSentence`.
+  * Includes a **Save to my drinks** button to persist the recommendation to Cloud Datastore.
+* **`POST /ai/chat`** (`AiController.chat` $\rightarrow$ `BackendService.chat`):
+  * Supports multi-turn follow-up questions using explicit `USER` and `ASSISTANT` message roles, rendering Markdown responses safely to HTML via CommonMark.
 
-### 1. Prerequisites
+### 2. Authentication & Registration (`/login.html`, `/register.html`)
+* Protected by Spring Security (`SecurityConfig`) with session-based form login (`POST /login`), logout (`POST /logout`), BCrypt password hashing (`AuthService`), and `CookieCsrfTokenRepository` (`XSRF-TOKEN` cookie / `X-XSRF-TOKEN` header).
+* **`POST /api/auth/register`**: Creates a `UserAccount` entity in Cloud Datastore (keyed by normalized username).
+* **`GET /api/auth/me`**: Returns the currently authenticated user's username.
+* **`GET /api/auth/csrf`**: Exposes the active CSRF token for static pages.
 
+### 3. User Profile (`/profile.html` / `/profile`)
+* **`GET /api/profile`** & **`PUT` / `POST /api/profile`** (`ProfileController` $\rightarrow$ `ProfileService`):
+  * Reads and saves `UserProfile` entities (`firstName`, `lastName`, `email`) in Cloud Datastore, keyed by the logged-in user's normalized username.
+  * Pre-fills the form from saved data, validates non-empty fields and email format, and shows success/error feedback.
+  * **Post-Login Redirect:** Users without a saved profile are automatically redirected to `/profile.html` after signing in.
+
+### 4. Saved Drinks & "Surprise me" (`/mydrinks.html` / `/mydrinks`)
+* **`GET /api/drinks`**: Lists the logged-in user's saved `SavedDrink` entities from Cloud Datastore, ordered newest first.
+* **`POST /api/drinks`**: Saves a recommended drink, its barista order sentence, key preferences, and timestamp for the authenticated user.
+* **`PATCH /api/drinks/{id}/favorite`**: Toggles the favorite flag on a saved drink owned by the logged-in user.
+* **`DELETE /api/drinks/{id}`**: Deletes a saved drink owned by the logged-in user.
+* **`POST /api/drinks/surprise`** (`SavedDrinkController.surpriseMe` $\rightarrow$ `BackendService.generateSurpriseRecommendation`):
+  * Sends the user's saved and favorited drinks (giving extra weight to favorited items and excluding already-saved drink names) to Gemini via `BackendService` with structured output and `@Retryable` resilience, returning a new personalized `CoffeeRecommendationResponse`.
+
+---
+
+## Vertex AI & Cloud Datastore Configuration
+
+Configuration lives in [`src/main/resources/application.properties`](src/main/resources/application.properties):
+
+* **Google Cloud & Datastore:**
+  * `spring.cloud.gcp.project-id` & `spring.cloud.gcp.datastore.project-id` (configured via `GOOGLE_CLOUD_PROJECT`, `GCP_PROJECT`, `DEVSHELL_PROJECT_ID`, or `SPRING_AI_GOOGLE_GENAI_PROJECT_ID` with a fallback default).
+  * Cloud Datastore `(default)` database must be in `DATASTORE_MODE`.
+* **Vertex AI / Google GenAI:**
+  * `spring.ai.google.genai.project-id` (same environment variable chain).
+  * `spring.ai.google.genai.location` (defaults to `global`, configurable via `SPRING_AI_GOOGLE_GENAI_LOCATION`).
+  * `spring.ai.google.genai.chat.model` (defaults to `gemini-3.8-flash`, configurable via `SPRING_AI_GOOGLE_GENAI_MODEL`).
+
+---
+
+## Required Google Cloud APIs & IAM Roles
+
+`run.sh` automatically checks billing and enables the following Google Cloud APIs on your target project:
+
+* `run.googleapis.com` — Google Cloud Run
+* `artifactregistry.googleapis.com` — Artifact Registry (Docker images)
+* `aiplatform.googleapis.com` — Vertex AI (Gemini inference)
+* `datastore.googleapis.com` — Cloud Datastore
+* `firestore.googleapis.com` — Firestore Admin API (for verifying/creating the `(default)` database in `DATASTORE_MODE`)
+* `cloudbuild.googleapis.com` — Cloud Build
+* `iam.googleapis.com` — Identity and Access Management
+* `logging.googleapis.com` — Cloud Logging
+
+Runtime IAM roles granted to the Cloud Run service account:
+* `roles/aiplatform.user`
+* `roles/datastore.user`
+* `roles/logging.logWriter`
+
+---
+
+## Running Locally & Deploying with `run.sh` and `mvnw`
+
+### Prerequisites
 * **Java 21**
-* **Git** (on Windows, includes **Git Bash**)
-* **Google Cloud SDK (`gcloud`)**
+* **Google Cloud SDK (`gcloud`)** authenticated with both CLI and Application Default Credentials:
+  ```bash
+  gcloud init
+  gcloud auth application-default login
+  ```
 
-#### Installing & Authenticating the Google Cloud SDK
+### Run Locally (`mvnw`)
+1. Enable the required GCP APIs and ensure the Datastore-mode database exists:
+   ```bash
+   chmod +x run.sh mvnw
+   ./run.sh --apis-only
+   ```
+2. Start the Spring Boot server on port `8080`:
+   ```bash
+   ./mvnw spring-boot:run
+   # Or on Windows PowerShell / CMD:
+   .\mvnw.cmd spring-boot:run
+   ```
+3. Run the unit/security test suite and SpotBugs analysis:
+   ```bash
+   ./mvnw test spotbugs:check
+   ```
 
-1.  **Download & Install:** Follow the official installer for your OS (Windows, macOS, or Linux) at [https://cloud.google.com/sdk/docs/install](https://cloud.google.com/sdk/docs/install).
-    *   On macOS/Linux (archive install):
-        ```bash
-        ./google-cloud-sdk/install.sh
-        ```
-2.  **Initialize & Log In:** Open a new terminal (**Git Bash** / **WSL** on Windows, or Terminal on macOS/Linux) and authenticate both the CLI and Application Default Credentials (used by Spring Boot to call Vertex AI and Cloud Datastore locally):
-    ```bash
-    gcloud init
-    gcloud auth application-default login
-    gcloud projects list
-    ```
-
-### 2. Clone the Repository & Enter the Project Folder
-
-In your terminal (or **Git Bash** on Windows), run:
-
-```bash
-git clone https://github.com/jravi123/spring-gemini-example.git
-cd spring-gemini-example
-chmod +x run.sh mvnw
-```
-
-### 3A. Enable APIs & Start the Local Instance
-
-Before running locally for the first time, use `./run.sh --apis-only` to enable the required GCP APIs (Vertex AI, Cloud Datastore, Cloud Run, Artifact Registry, Cloud Build, IAM, and Logging) and automatically write your selected project ID into `src/main/resources/application.properties`:
+### Build & Deploy to Google Cloud Run (`run.sh`)
+`run.sh` runs `./mvnw clean test`, `./mvnw compile spotbugs:check`, and `./mvnw package -DskipTests`, generates a temporary `Dockerfile` (`eclipse-temurin:21-jre-alpine`, exposing port `8080`) in `/tmp`, submits the image to **Cloud Build** / **Artifact Registry**, and deploys the service to **Cloud Run**:
 
 ```bash
-# 1. Pick your GCP project by number [1-N] and enable required APIs:
-./run.sh --apis-only
-
-# 2. Start the local Spring Boot server (macOS / Linux / Git Bash):
-./mvnw spring-boot:run
-
-# (Or if using Windows PowerShell / CMD):
-.\mvnw.cmd spring-boot:run
-```
-
-> **Smart Caching Note:** `run.sh` remembers which project has already had its APIs enabled. If you already ran `./run.sh --apis-only`, subsequent runs of `./run.sh` or `./run.sh --apis-only` for the same project will automatically skip the API enablement step (pass `--force` if you ever want to re-verify).
-
-Open your browser to:
-* `http://localhost:8080` — Personal Travel Agent UI
-* `http://localhost:8080/user.html` — Create User (Cloud Datastore) UI
-
-*(With `spring-boot-devtools` included, compiled changes in `target/classes` hot-reload automatically).*
-
-### 3B. Or Build & Deploy to Google Cloud Run
-
-```bash
-# Interactive project selection [1-N] + full build, test, scan, and Cloud Run deploy
-# (Automatically skips API enablement if already enabled for the selected project):
+# Interactive project selection [1-N], test, scan, build, and deploy to Cloud Run:
 ./run.sh
 
-# Fast build & deploy (skip JUnit tests and SpotBugs scan):
+# Target a specific GCP project directly:
+./run.sh --project <your-gcp-project-id>
+
+# Fast deploy skipping tests and SpotBugs scans:
 ./run.sh --skip-tests --skip-scans
 
-# Force a full rebuild, API re-verification, and redeploy (bypassing cache):
+# Force a full rebuild and redeploy (bypassing smart cache):
 ./run.sh --force
 ```
 
 ---
 
-## `run.sh` Options Reference
+## Team
 
-| Option | Description |
-|---|---|
-| `--project <id>`, `-p <id>` | Target a specific GCP Project ID directly (skips the interactive numbered prompt and updates `application.properties`). |
-| `--billing-account <id>`, `-b <id>` | Link a specific Cloud Billing Account ID if billing is disabled on the target project (otherwise auto-detected/prompted). |
-| `--apis-only` | Only verify billing and enable required Google Cloud APIs for the selected project, then exit. |
-| `--skip-tests` | Skip running JUnit unit tests during the Maven build. |
-| `--skip-scans` | Skip running SpotBugs SAST code analysis. |
-| `--force`, `--rebuild`, `-f` | Bypass smart caching and force a complete rebuild and redeployment. |
-| `--help`, `-h` | Display usage and options help. |
-
-## Project Configuration Files
-
-1.  **`pom.xml`**: Configured with `spring-ai-starter-model-google-genai` (Vertex AI Gemini) and `spring-cloud-gcp-starter-data-datastore` (Google Cloud Datastore).
-2.  **`src/main/resources/application.properties`**: Contains the configuration for the Google Cloud project ID and Vertex AI Gemini model (`gemini-3.8-flash`). Running `./run.sh --apis-only` or `./run.sh` automatically updates the project ID in this file.
-3.  **`Dockerfile` & `run.sh`**: Used to containerize and deploy the application to **Google Cloud Run** (replacing legacy App Engine `app.yaml` deployments).
-
-## How AI & Cloud Datastore Storage Work in This App
-
-* **AI Travel Planner (`/` — `index.html` $\rightarrow$ `POST /ai/plan` & `POST /ai/chat`):**
-  * Calls **Vertex AI Gemini** (`BackendService.generateTravelPlan` and `BackendService.chat`) to generate travel itineraries and answer follow-up questions.
-  * **Does NOT store anything in Cloud Datastore.** Multi-turn conversation history (`conversationHistory`) is held in browser memory in `script.js` and sent with each chat request.
-* **Create User Page (`/user.html` $\rightarrow$ `POST /ai/user`):**
-  * Stores data in **Google Cloud Datastore**. Submitting the Create User form sends a JSON payload (`firstName`, `lastName`) to `AiController.createUser`, which calls `BackendService.saveUser` $\rightarrow$ `UserRepository.save(user)` to persist a `User` entity (`id`, `firstName`, `lastName`) into the `User` kind in Cloud Datastore.
-
-## References
-
-* Spring AI: https://docs.spring.io/spring-ai/reference/index.html
-
-Google Cloud credits are provided for this project #AISprint, #AISpringH2
-
+* `<Team Member 1>` — Role / Contributions
+* `<Team Member 2>` — Role / Contributions
+* `<Team Member 3>` — Role / Contributions
